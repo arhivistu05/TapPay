@@ -1,9 +1,11 @@
 const {
+    sequelize,
     User,
     PaymentRequest,
     PaymentResponse
 } = require('../models');
 
+const { Op } = require('sequelize');
 const QRCode = require('qrcode');
 
 // Crearea unei cereri de plata
@@ -31,25 +33,80 @@ const createRequest = async (req, res) => {
             });
         }
 
-        const paymentRequest = await PaymentRequest.create({
-            amount,
-            reason: reason.trim(),
-            requesterId
-        });
-
         const frontendUrl = process.env.FRONTEND_URL ||
             'http://localhost:5173';
 
-        const paymentUrl =
-            `${frontendUrl}/pay/${paymentRequest.id}`;
+        const result = await sequelize.transaction(async (transaction) => {
 
-        const qrCode = await QRCode.toDataURL(paymentUrl);
+            // Crearea cererii de plata
+            const paymentRequest = await PaymentRequest.create({
+                amount,
+                reason: reason.trim(),
+                requesterId
+            }, { transaction });
+
+            // Selectarea tuturor utilizatorilor, exceptand creatorul
+            const recipients = await User.findAll({
+                where: {
+                    id: {
+                        [Op.ne]: requesterId
+                    }
+                },
+                attributes: ['id', 'username'],
+                transaction
+            });
+
+            // Distribuirea cererii catre utilizatori
+            if (recipients.length > 0) {
+                await PaymentResponse.bulkCreate(
+                    recipients.map(user => ({
+                        requestId: paymentRequest.id,
+                        requesteeId: user.id,
+                        status: 'pending'
+                    })),
+                    {
+                        transaction,
+                        validate: true
+                    }
+                );
+            }
+
+            const paymentUrl =
+                `${frontendUrl}/pay/${paymentRequest.id}`;
+
+            const qrCode = await QRCode.toDataURL(paymentUrl);
+
+            return {
+                paymentRequest,
+                recipients,
+                paymentUrl,
+                qrCode
+            };
+        });
+
+        // Notificarea utilizatorilor conectati
+        const io = req.app.get('io');
+
+        if (io) {
+            result.recipients.forEach(user => {
+                io.to(`user_${user.id}`).emit('newPaymentRequest', {
+                    requestId: result.paymentRequest.id,
+                    requester: requester.username,
+                    requesterId,
+                    amount,
+                    reason: reason.trim(),
+                    status: 'pending',
+                    message: `${requester.username} sent you a payment request`
+                });
+            });
+        }
 
         return res.status(201).json({
             message: 'Payment request created successfully',
-            paymentRequest,
-            paymentUrl,
-            qrCode
+            paymentRequest: result.paymentRequest,
+            paymentUrl: result.paymentUrl,
+            qrCode: result.qrCode,
+            recipientsCount: result.recipients.length
         });
 
     } catch (error) {
@@ -118,6 +175,10 @@ const getRequestById = async (req, res) => {
             response => response.status === 'declined'
         ).length;
 
+        const pendingCount = data.responses.filter(
+            response => response.status === 'pending'
+        ).length;
+
         const total = paymentRequest.amount * acceptedCount;
 
         const frontendUrl = process.env.FRONTEND_URL ||
@@ -132,6 +193,7 @@ const getRequestById = async (req, res) => {
             ...data,
             acceptedCount,
             declinedCount,
+            pendingCount,
             total,
             paymentUrl,
             qrCode
@@ -181,6 +243,7 @@ const respondToRequest = async (req, res) => {
             });
         }
 
+        // Pastram posibilitatea de a raspunde prin codul QR
         const [response, created] =
             await PaymentResponse.findOrCreate({
                 where: {
@@ -192,12 +255,28 @@ const respondToRequest = async (req, res) => {
                 }
             });
 
+        // Actualizarea unui raspuns pending
         if (!created) {
-            return res.status(409).json({
-                message: 'You have already responded'
-            });
+            const [updatedCount] = await PaymentResponse.update(
+                { status },
+                {
+                    where: {
+                        id: response.id,
+                        status: 'pending'
+                    }
+                }
+            );
+
+            if (updatedCount === 0) {
+                return res.status(409).json({
+                    message: 'You have already responded'
+                });
+            }
+
+            await response.reload();
         }
 
+        // Notificarea creatorului cererii
         const io = req.app.get('io');
 
         if (io) {
@@ -210,9 +289,16 @@ const respondToRequest = async (req, res) => {
                     status,
                     message: `${requestee.username} ${status} your payment request: ${paymentRequest.reason}`
                 });
+
+            // Actualizarea interfetei utilizatorului care a raspuns
+            io.to(`user_${requesteeId}`)
+                .emit('incomingRequestUpdated', {
+                    requestId: paymentRequest.id,
+                    status
+                });
         }
 
-        return res.status(201).json({
+        return res.status(created ? 201 : 200).json({
             message: 'Response recorded successfully',
             response
         });

@@ -31,8 +31,9 @@ const PaymentResponse = sequelize.define('PaymentResponse', {
     status: {
         type: DataTypes.STRING,
         allowNull: false,
+        defaultValue: 'pending',
         validate: {
-            isIn: [['accepted', 'declined']]
+            isIn: [['pending', 'accepted', 'declined']]
         }
     }
 }, {
