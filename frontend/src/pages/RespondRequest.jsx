@@ -80,6 +80,8 @@ function RespondRequest() {
     }
 
     const isOwnRequest = Array.isArray(request.responses);
+    const hasResponded =
+        request.myResponse === 'accepted' || request.myResponse === 'declined';
 
     return (
         <div className="container">
@@ -118,7 +120,7 @@ function RespondRequest() {
                                 View Request Details
                             </Link>
                         </div>
-                    ) : request.myResponse ? (
+                    ) : hasResponded ? (
                         <div className="respond-status-box">
                             <p className="muted-text">Your response:</p>
                             <span
@@ -139,19 +141,19 @@ function RespondRequest() {
                         <div className="respond-actions">
                             <button
                                 type="button"
-                                className="primary-button"
+                                className="accept-button"
                                 disabled={submitting}
                                 onClick={() => handleRespond('accepted')}
                             >
-                                {submitting ? 'Submitting...' : 'Accept & Pay'}
+                                {submitting ? 'Submitting...' : '✓ Accept'}
                             </button>
                             <button
                                 type="button"
-                                className="danger-button"
+                                className="decline-outline-button"
                                 disabled={submitting}
                                 onClick={() => handleRespond('declined')}
                             >
-                                Decline
+                                ✕ Decline
                             </button>
                         </div>
                     )}

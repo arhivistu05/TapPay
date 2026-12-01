@@ -121,12 +121,18 @@ function RequestDetails() {
                     </p>
                 </div>
 
-                <div className="stats-row">
+                <div className="stats-row stats-row-3">
                     <div className="stat-box">
                         <span className="stat-value stat-accepted">
                             {request.acceptedCount ?? 0}
                         </span>
                         <span className="stat-label">Accepted</span>
+                    </div>
+                    <div className="stat-box">
+                        <span className="stat-value stat-pending">
+                            {request.pendingCount ?? 0}
+                        </span>
+                        <span className="stat-label">Pending</span>
                     </div>
                     <div className="stat-box">
                         <span className="stat-value stat-declined">
