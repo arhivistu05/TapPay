@@ -10,7 +10,7 @@ const mailer = require('../utils/mailer');
 const resetPasswordPage = require('../routes/resetPasswordPage');
 const { createTestApp } = require('./helpers/testApp');
 
-const { app } = createTestApp();
+const { app, io } = createTestApp();
 
 const ANA = {
     username: 'ana',
@@ -254,5 +254,62 @@ describe('Pagina /reset-password', () => {
         expect(js.type).toMatch(/javascript/);
         expect(css.status).toBe(200);
         expect(css.type).toBe('text/css');
+    });
+});
+
+describe('Sesiunile vechi dupa resetare', () => {
+    const jwt = require('jsonwebtoken');
+    const { User } = require('../models');
+
+    // Token emis cu o secunda in urma (ca si cum utilizatorul era deja logat)
+    async function oldTokenFor(email) {
+        const user = await User.findOne({ where: { email } });
+
+        return jwt.sign(
+            {
+                id: user.id,
+                username: user.username,
+                iat: Math.floor(Date.now() / 1000) - 5
+            },
+            process.env.JWT_SECRET,
+            { algorithm: 'HS256' }
+        );
+    }
+
+    function me(token) {
+        return request(app)
+            .get('/api/requests/me')
+            .set('Authorization', `Bearer ${token}`);
+    }
+
+    test('dupa resetare, tokenurile vechi sunt respinse, iar logarea noua merge', async () => {
+        const oldToken = await oldTokenFor(ANA.email);
+        expect((await me(oldToken)).status).toBe(200);
+
+        await forgot(ANA.email);
+        io.clear();
+        await reset(lastEmailToken(), 'parola-noua-123');
+
+        const rejected = await me(oldToken);
+        expect(rejected.status).toBe(401);
+        expect(rejected.body.message).toBe('Session expired, please log in again');
+
+        const login = await loginEmail(ANA.email, 'parola-noua-123');
+        expect((await me(login.body.token)).status).toBe(200);
+    });
+
+    test('resetarea inchide notificarile live deschise ale contului', async () => {
+        const user = await User.findOne({ where: { email: ANA.email } });
+
+        await forgot(ANA.email);
+        io.clear();
+        await reset(lastEmailToken(), 'parola-noua-123');
+
+        expect(io.disconnected).toEqual([`user_${user.id}`]);
+    });
+
+    test('fara resetare, tokenurile raman valabile', async () => {
+        const oldToken = await oldTokenFor(ANA.email);
+        expect((await me(oldToken)).status).toBe(200);
     });
 });

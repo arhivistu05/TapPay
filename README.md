@@ -18,4 +18,6 @@ De știut:
 
 - Aplicația e accesibilă doar cât timp scriptul rulează pe calculator.
 - Adresa publică se schimbă la fiecare pornire, deci codurile QR create la o pornire anterioară nu mai funcționează.
+- La prima pornire, scriptul generează o cheie secretă aleatoare pentru autentificare (`tools/jwt-secret.txt`), pentru că cea din `backend/.env` este publică în GitHub. Cheia rămâne doar pe calculatorul tău.
+- Rutele de autentificare limitează încercările repetate (detalii în `backend/README.md`).
 - Frontendul trimite cererile către backend prin serverul Vite (`/api`, `/socket.io`, `/reset-password`; vezi `frontend/vite.config.js`), așa că aplicația folosește o singură adresă.

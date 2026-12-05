@@ -27,6 +27,12 @@ const User = sequelize.define('User', {
     passwordHash: {
         type: DataTypes.STRING,
         allowNull: true
+    },
+
+    // Momentul ultimei resetari a parolei: tokenurile emise inainte nu mai sunt valabile
+    passwordChangedAt: {
+        type: DataTypes.DATE,
+        allowNull: true
     }
 }, {
     tableName: 'Users',
