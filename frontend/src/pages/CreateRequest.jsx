@@ -104,6 +104,10 @@ function CreateRequest() {
                                 <p className="muted-text">
                                     Share your QR code
                                 </p>
+                                <p className="muted-text qr-hint">
+                                    Only friends who scan this code or open
+                                    the link will see your request.
+                                </p>
                             </div>
 
                             <input

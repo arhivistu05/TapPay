@@ -99,6 +99,7 @@ function Dashboard() {
     useSocketEvent('paymentResponse', refreshDashboard);
     useSocketEvent('newPaymentRequest', refreshDashboard);
     useSocketEvent('incomingRequestUpdated', refreshDashboard);
+    useSocketEvent('requestViewed', refreshDashboard);
 
     const handleRespond = async (requestId, status) => {
         setError('');
@@ -202,7 +203,9 @@ function Dashboard() {
 
                     {!loading && incomingRequests.length === 0 && !error && (
                         <p className="muted-text empty-state">
-                            No incoming payment requests yet.
+                            No incoming payment requests yet. Scan a
+                            friend&apos;s QR code or open their link to see
+                            their request here.
                         </p>
                     )}
 

@@ -13,7 +13,17 @@ function RespondRequest() {
         const fetchRequest = async () => {
             try {
                 const response = await api.get(`/requests/${id}`);
-                setRequest(response.data);
+                const data = response.data;
+                const isOwn = Array.isArray(data.responses);
+
+                // Prima deschidere (QR sau link): utilizatorul devine destinatar,
+                // iar cererea apare la el in "Incoming"
+                if (!isOwn && data.myResponse === null) {
+                    const joined = await api.post(`/requests/${id}/join`);
+                    data.myResponse = joined.data.status;
+                }
+
+                setRequest(data);
                 setError('');
             } catch (err) {
                 setError(

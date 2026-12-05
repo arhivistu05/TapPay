@@ -66,24 +66,11 @@ afterAll(async () => {
 });
 
 describe('Notificari salvate', () => {
-    test('o cerere noua creeaza o notificare pentru destinatar', async () => {
-        const created = await createRequest(ana);
-        const id = created.body.paymentRequest.id;
+    test('o cerere noua nu trimite notificari nimanui', async () => {
+        await createRequest(ana);
 
-        const res = await list(bogdan);
-
-        expect(res.status).toBe(200);
-        expect(res.body.unreadCount).toBe(1);
-        expect(res.body.notifications[0]).toMatchObject({
-            type: 'new_request',
-            title: 'New payment request',
-            message: 'ana requests 25.00 RON: Pizza',
-            url: `/pay/${id}`,
-            requestId: id,
-            readAt: null
-        });
-
-        expect((await list(ana)).body.notifications).toHaveLength(0);
+        expect(await Notification.count()).toBe(0);
+        expect((await list(bogdan)).body.notifications).toHaveLength(0);
     });
 
     test('acceptarea notifica creatorul, cu link catre detaliile cererii', async () => {
@@ -92,14 +79,19 @@ describe('Notificari salvate', () => {
 
         await respond(bogdan, id, 'accepted');
 
-        const [notification] = (await list(ana)).body.notifications;
+        const res = await list(ana);
 
-        expect(notification).toMatchObject({
+        expect(res.body.unreadCount).toBe(1);
+        expect(res.body.notifications[0]).toMatchObject({
             type: 'payment_response',
             title: 'Payment request accepted',
             message: 'bogdan accepted your request: Pizza (25.00 RON)',
-            url: `/requests/${id}`
+            url: `/requests/${id}`,
+            requestId: id,
+            readAt: null
         });
+
+        expect((await list(bogdan)).body.notifications).toHaveLength(0);
     });
 
     test('refuzul are propriul titlu', async () => {
@@ -128,48 +120,52 @@ describe('Notificari salvate', () => {
     });
 
     test('marcare ca citita: una, apoi toate', async () => {
-        await createRequest(ana, { amount: 100, reason: 'A' });
-        await createRequest(ana, { amount: 200, reason: 'B' });
+        for (const reason of ['A', 'B']) {
+            const created = await createRequest(ana, { amount: 100, reason });
+            await respond(bogdan, created.body.paymentRequest.id, 'accepted');
+        }
 
-        const { notifications } = (await list(bogdan)).body;
+        const { notifications } = (await list(ana)).body;
 
         const one = await request(app)
             .post(`/api/notifications/${notifications[0].id}/read`)
-            .set(auth(bogdan));
+            .set(auth(ana));
 
         expect(one.status).toBe(200);
         expect(one.body.notification.readAt).not.toBeNull();
-        expect((await list(bogdan)).body.unreadCount).toBe(1);
+        expect((await list(ana)).body.unreadCount).toBe(1);
 
         const all = await request(app)
             .post('/api/notifications/read-all')
-            .set(auth(bogdan));
+            .set(auth(ana));
 
         expect(all.body.updated).toBe(1);
-        expect((await list(bogdan)).body.unreadCount).toBe(0);
+        expect((await list(ana)).body.unreadCount).toBe(0);
     });
 
     test('nu poti marca notificarea altcuiva (404)', async () => {
-        await createRequest(ana);
-        const [notification] = (await list(bogdan)).body.notifications;
+        const created = await createRequest(ana);
+        await respond(bogdan, created.body.paymentRequest.id, 'accepted');
+        const [notification] = (await list(ana)).body.notifications;
 
         const res = await request(app)
             .post(`/api/notifications/${notification.id}/read`)
-            .set(auth(ana));
+            .set(auth(bogdan));
 
         expect(res.status).toBe(404);
     });
 
     test('lista este ordonata de la cea mai noua si respecta limit', async () => {
         for (const reason of ['Unu', 'Doi', 'Trei']) {
-            await createRequest(ana, { amount: 100, reason });
+            const created = await createRequest(ana, { amount: 100, reason });
+            await respond(bogdan, created.body.paymentRequest.id, 'accepted');
         }
 
-        const res = await list(bogdan, '?limit=2');
+        const res = await list(ana, '?limit=2');
 
         expect(res.body.notifications.map((n) => n.message)).toEqual([
-            'ana requests 1.00 RON: Trei',
-            'ana requests 1.00 RON: Doi'
+            'bogdan accepted your request: Trei (1.00 RON)',
+            'bogdan accepted your request: Doi (1.00 RON)'
         ]);
         expect(res.body.unreadCount).toBe(3);
     });
@@ -178,11 +174,12 @@ describe('Notificari salvate', () => {
         expect((await request(app).get('/api/notifications')).status).toBe(401);
     });
 
-    test('o eroare la notificari nu strica crearea cererii', async () => {
+    test('o eroare la notificari nu strica raspunsul la cerere', async () => {
         const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const created = await createRequest(ana);
         jest.spyOn(Notification, 'create').mockRejectedValueOnce(new Error('db down'));
 
-        const res = await createRequest(ana);
+        const res = await respond(bogdan, created.body.paymentRequest.id, 'accepted');
 
         expect(res.status).toBe(201);
 

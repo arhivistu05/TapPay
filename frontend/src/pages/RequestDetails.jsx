@@ -48,12 +48,15 @@ function RequestDetails() {
         };
     }, [id, applyResult]);
 
-    // Raspunsurile noi apar imediat
-    useSocketEvent('paymentResponse', (data) => {
+    // Raspunsurile noi si cei care deschid cererea apar imediat
+    const refreshIfThisRequest = (data) => {
         if (data.requestId === id) {
             fetchRequestDetails(id).then(applyResult);
         }
-    });
+    };
+
+    useSocketEvent('paymentResponse', refreshIfThisRequest);
+    useSocketEvent('requestViewed', refreshIfThisRequest);
 
     const handleCopyLink = async () => {
         if (!request?.paymentUrl) return;
@@ -203,7 +206,8 @@ function RequestDetails() {
                         </div>
                     ) : (
                         <p className="muted-text empty-state">
-                            No responses yet.
+                            No one has opened this request yet. Share the QR
+                            code or the link with your friends.
                         </p>
                     )}
                 </section>

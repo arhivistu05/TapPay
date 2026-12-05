@@ -22,6 +22,12 @@ async function respond(user, requestId, status) {
         .send({ status });
 }
 
+async function join(user, requestId) {
+    return request(app)
+        .post(`/api/requests/${requestId}/join`)
+        .set('Authorization', `Bearer ${tokenFor(user)}`);
+}
+
 async function getDetails(user, requestId) {
     return request(app)
         .get(`/api/requests/${requestId}`)
@@ -78,30 +84,18 @@ describe('POST /api/requests (creare cerere)', () => {
         expect(qrCode).toMatch(/^data:image\/png;base64,/);
     });
 
-    test('trimite cererea tuturor celorlalti utilizatori, cu status pending', async () => {
+    test('nu trimite cererea nimanui automat', async () => {
         const res = await createRequest(ana);
 
-        expect(res.body.recipientsCount).toBe(2);
+        expect(res.body.recipientsCount).toBeUndefined();
+        expect(await PaymentResponse.count()).toBe(0);
+        expect(io.emitted).toHaveLength(0);
 
-        const responses = await PaymentResponse.findAll({
-            where: { requestId: res.body.paymentRequest.id }
-        });
+        const incoming = await request(app)
+            .get('/api/requests/incoming')
+            .set('Authorization', `Bearer ${tokenFor(bogdan)}`);
 
-        expect(responses.map(r => r.requesteeId).sort()).toEqual(
-            [bogdan.id, cristi.id].sort()
-        );
-        expect(responses.every(r => r.status === 'pending')).toBe(true);
-    });
-
-    test('notifica in timp real destinatarii (newPaymentRequest)', async () => {
-        await createRequest(ana);
-
-        const events = io.emitted.filter(e => e.event === 'newPaymentRequest');
-
-        expect(events.map(e => e.room).sort()).toEqual(
-            [`user_${bogdan.id}`, `user_${cristi.id}`].sort()
-        );
-        expect(events[0].payload.requester).toBe('ana');
+        expect(incoming.body.totalIncoming).toBe(0);
     });
 
     test.each([
@@ -162,6 +156,10 @@ describe('GET /api/requests/:id (detalii)', () => {
         const created = await createRequest(ana);
         const id = created.body.paymentRequest.id;
 
+        const before = await getDetails(bogdan, id);
+        expect(before.body.myResponse).toBeNull();
+
+        await join(bogdan, id);
         const res = await getDetails(bogdan, id);
 
         expect(res.status).toBe(200);
@@ -181,10 +179,78 @@ describe('GET /api/requests/:id (detalii)', () => {
     });
 });
 
+describe('POST /api/requests/:id/join (deschidere prin QR sau link)', () => {
+    test('cine deschide cererea devine destinatar (pending)', async () => {
+        const created = await createRequest(ana);
+        const id = created.body.paymentRequest.id;
+
+        const res = await join(bogdan, id);
+
+        expect(res.status).toBe(201);
+        expect(res.body.status).toBe('pending');
+
+        const incoming = await request(app)
+            .get('/api/requests/incoming')
+            .set('Authorization', `Bearer ${tokenFor(bogdan)}`);
+        expect(incoming.body.incomingRequests.map(r => r.reason)).toEqual(['Cinema']);
+
+        const details = await getDetails(ana, id);
+        expect(details.body.pendingCount).toBe(1);
+        expect(details.body.responses[0].requestee.username).toBe('bogdan');
+
+        // cristi nu a deschis cererea: nu o vede
+        const other = await request(app)
+            .get('/api/requests/incoming')
+            .set('Authorization', `Bearer ${tokenFor(cristi)}`);
+        expect(other.body.totalIncoming).toBe(0);
+    });
+
+    test('creatorul afla live cine a deschis cererea (requestViewed)', async () => {
+        const created = await createRequest(ana);
+        io.clear();
+
+        await join(bogdan, created.body.paymentRequest.id);
+
+        expect(io.emitted).toEqual([{
+            room: `user_${ana.id}`,
+            event: 'requestViewed',
+            payload: { requestId: created.body.paymentRequest.id, requestee: 'bogdan' }
+        }]);
+    });
+
+    test('a doua deschidere nu schimba nimic (200) si pastreaza raspunsul', async () => {
+        const created = await createRequest(ana);
+        const id = created.body.paymentRequest.id;
+
+        await join(bogdan, id);
+        await respond(bogdan, id, 'accepted');
+        io.clear();
+
+        const again = await join(bogdan, id);
+
+        expect(again.status).toBe(200);
+        expect(again.body.status).toBe('accepted');
+        expect(io.emitted).toHaveLength(0);
+    });
+
+    test('creatorul nu isi poate deschide propria cerere ca destinatar (400)', async () => {
+        const created = await createRequest(ana);
+        const res = await join(ana, created.body.paymentRequest.id);
+
+        expect(res.status).toBe(400);
+    });
+
+    test('cerere inexistenta: 404', async () => {
+        const res = await join(bogdan, '00000000-0000-4000-8000-000000000000');
+        expect(res.status).toBe(404);
+    });
+});
+
 describe('POST /api/requests/:id/respond (acceptare / refuz)', () => {
     test('acceptarea notifica creatorul (paymentResponse)', async () => {
         const created = await createRequest(ana);
         const id = created.body.paymentRequest.id;
+        await join(bogdan, id);
         io.clear();
 
         const res = await respond(bogdan, id, 'accepted');
@@ -242,7 +308,7 @@ describe('POST /api/requests/:id/respond (acceptare / refuz)', () => {
 
         const details = await getDetails(ana, id);
         expect(details.body.acceptedCount).toBe(1);
-        expect(details.body.pendingCount).toBe(2);
+        expect(details.body.pendingCount).toBe(0);
     });
 
     test('status invalid: 400', async () => {
@@ -286,9 +352,11 @@ describe('Panou: GET /api/requests/me si /api/requests/incoming', () => {
 
     test('/incoming intoarce cererile primite si statusul lor', async () => {
         const fromAna = await createRequest(ana, { amount: 1000, reason: 'Pizza' });
-        await createRequest(cristi, { amount: 300, reason: 'Apa' });
+        const fromCristi = await createRequest(cristi, { amount: 300, reason: 'Apa' });
+        await createRequest(cristi, { amount: 999, reason: 'Nedeschisa' });
 
         await respond(bogdan, fromAna.body.paymentRequest.id, 'declined');
+        await join(bogdan, fromCristi.body.paymentRequest.id);
 
         const res = await request(app)
             .get('/api/requests/incoming')

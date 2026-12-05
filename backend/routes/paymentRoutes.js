@@ -5,6 +5,7 @@ const authenticateToken = require('../middleware/authMiddleware');
 const {
     createRequest,
     getRequestById,
+    joinRequest,
     respondToRequest
 } = require('../controllers/paymentController');
 
@@ -21,6 +22,7 @@ router.post('/', createRequest);
 router.get('/me', getMyRequests);
 router.get('/incoming', getIncomingRequests);
 router.get('/:id', getRequestById);
+router.post('/:id/join', joinRequest);
 router.post('/:id/respond', respondToRequest);
 
 module.exports = router;
