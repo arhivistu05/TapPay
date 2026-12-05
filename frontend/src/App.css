@@ -953,3 +953,120 @@
   text-align: center;
   max-width: 260px;
 }
+
+/* ===== Auth (Email & Password / Register / Forgot Password) ===== */
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: #e5e7eb;
+  border-radius: 12px;
+}
+
+.auth-tab {
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.auth-tab-active {
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-link,
+.text-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.inline-link:hover,
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.field-hint {
+  font-size: 12px;
+}
+
+.auth-footer {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.success-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--success-bg);
+  color: #166534;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ===== Protect legacy account card ===== */
+
+.security-card {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fefce8;
+  border: 1px solid #fde68a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.security-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+}
+
+.security-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.security-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font-size: 14px;
+  background: #ffffff;
+  color: var(--text);
+  outline: none;
+}
+
+.security-form input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.security-card-actions {
+  display: flex;
+  gap: 8px;
+}

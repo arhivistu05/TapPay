@@ -4,6 +4,7 @@ import api from '../services/api';
 import { useNotifications, useSocketEvent } from '../notifications/NotificationsContext';
 import NotificationBell from '../notifications/NotificationBell';
 import EnableNotificationsCard from '../notifications/EnableNotificationsCard';
+import SecureAccountCard from '../components/SecureAccountCard';
 
 function getStoredUser() {
     try {
@@ -47,7 +48,7 @@ function Dashboard() {
     const [loading, setLoading] = useState(true);
 
     const navigate = useNavigate();
-    const user = getStoredUser();
+    const [user, setUser] = useState(getStoredUser);
     const { cleanupBeforeLogout } = useNotifications();
 
     const applyDashboardPayload = useCallback((payload) => {
@@ -167,6 +168,7 @@ function Dashboard() {
                 </h1>
 
                 <EnableNotificationsCard />
+                <SecureAccountCard user={user} onUpdated={setUser} />
 
                 {error && <p className="error">{error}</p>}
 
