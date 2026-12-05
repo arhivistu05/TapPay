@@ -6,7 +6,9 @@ const { swaggerSpec } = require('../docs/swagger');
 describe('Documentatia API (Swagger)', () => {
     test('descrie toate rutele aplicatiei', () => {
         expect(Object.keys(swaggerSpec.paths).sort()).toEqual([
+            '/api/auth/credentials',
             '/api/auth/login',
+            '/api/auth/register',
             '/api/requests',
             '/api/requests/incoming',
             '/api/requests/me',
