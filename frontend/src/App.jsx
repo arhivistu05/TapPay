@@ -10,6 +10,8 @@ import Dashboard from './pages/Dashboard';
 import CreateRequest from './pages/CreateRequest';
 import RequestDetails from './pages/RequestDetails';
 import RespondRequest from './pages/RespondRequest';
+import NotificationsProvider from './notifications/NotificationsProvider';
+import NotificationToasts from './notifications/NotificationToasts';
 import './App.css';
 
 function ProtectedRoute({ children }) {
@@ -37,43 +39,46 @@ function HomeRedirect() {
 function App() {
     return (
         <BrowserRouter>
-            <Routes>
-                <Route path="/" element={<HomeRedirect />} />
-                <Route path="/login" element={<Login />} />
-                <Route
-                    path="/dashboard"
-                    element={
-                        <ProtectedRoute>
-                            <Dashboard />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/create"
-                    element={
-                        <ProtectedRoute>
-                            <CreateRequest />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/requests/:id"
-                    element={
-                        <ProtectedRoute>
-                            <RequestDetails />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/pay/:id"
-                    element={
-                        <ProtectedRoute>
-                            <RespondRequest />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <NotificationsProvider>
+                <NotificationToasts />
+                <Routes>
+                    <Route path="/" element={<HomeRedirect />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route
+                        path="/dashboard"
+                        element={
+                            <ProtectedRoute>
+                                <Dashboard />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/create"
+                        element={
+                            <ProtectedRoute>
+                                <CreateRequest />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/requests/:id"
+                        element={
+                            <ProtectedRoute>
+                                <RequestDetails />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/pay/:id"
+                        element={
+                            <ProtectedRoute>
+                                <RespondRequest />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+            </NotificationsProvider>
         </BrowserRouter>
     );
 }

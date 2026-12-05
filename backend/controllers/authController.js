@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 
 const login = async (req, res) => {
     try {
-        const { username } = req.body;
+        const { username } = req.body || {};
 
         if (
             typeof username !== 'string' ||
@@ -11,6 +11,19 @@ const login = async (req, res) => {
         ) {
             return res.status(400).json({
                 message: 'Username is required'
+            });
+        }
+
+        // Conturile protejate cu parola nu se mai pot accesa doar cu username
+        const protectedUser = await User.scope('withPassword').findOne({
+            where: {
+                username: username.trim()
+            }
+        });
+
+        if (protectedUser && protectedUser.passwordHash) {
+            return res.status(401).json({
+                message: 'This account requires email and password'
             });
         }
 

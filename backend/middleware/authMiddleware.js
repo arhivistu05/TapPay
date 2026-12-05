@@ -1,6 +1,6 @@
-const jwt = require('jsonwebtoken');
+const { SessionError, verifySessionToken } = require('../utils/session');
 
-const authenticateToken = (req, res, next) => {
+const authenticateToken = async (req, res, next) => {
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -12,19 +12,21 @@ const authenticateToken = (req, res, next) => {
     const token = authHeader.split(' ')[1];
 
     try {
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET,
-            { algorithms: ['HS256'] }
-        );
-
-        req.user = decoded;
+        req.user = await verifySessionToken(token);
 
         next();
 
     } catch (error) {
-        return res.status(401).json({
-            message: 'Invalid or expired token'
+        if (error instanceof SessionError) {
+            return res.status(401).json({
+                message: error.message
+            });
+        }
+
+        console.error(error);
+
+        return res.status(500).json({
+            message: 'Internal server error'
         });
     }
 };
