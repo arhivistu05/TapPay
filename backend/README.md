@@ -44,6 +44,7 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 - autentificarea doar cu username (utilizator nou, utilizator existent, date invalide)
 - înregistrarea și logarea cu email și parolă, inclusiv adăugarea unei parole la un cont vechi
 - migrarea bazei de date vechi
+- resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare
 - crearea cererilor (UUID, link, cod QR, distribuirea către utilizatori, validări)
 - detaliile cererii (ce vede creatorul și ce vede destinatarul, calculul totalului)
 - acceptarea și refuzul (inclusiv răspuns dublu, cerere proprie, utilizator nou venit prin QR)
@@ -58,6 +59,10 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 | POST | `/api/auth/register` | Cont nou cu `username`, `email` și `password` |
 | POST | `/api/auth/login` | Logare cu `email` + `password`, sau doar cu `username` (cont fără parolă) |
 | POST | `/api/auth/credentials` | Un cont vechi, fără parolă, își adaugă email și parolă (cere token) |
+| POST | `/api/auth/forgot-password` | Trimite pe email un link de resetare a parolei |
+| GET | `/api/auth/reset-password/verify` | Verifică dacă un link de resetare mai e valabil |
+| POST | `/api/auth/reset-password` | Setează parola nouă cu tokenul din email |
+| GET | `/reset-password?token=...` | Pagina din email, unde utilizatorul își alege parola nouă |
 | POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100), `reason` |
 | GET | `/api/requests/me` | Cererile create de mine |
 | GET | `/api/requests/incoming` | Cererile primite |
@@ -79,6 +84,27 @@ Reguli:
 - La email sau parolă greșite, mesajul e același, ca să nu se poată afla ce emailuri există.
 
 La pornire, serverul adaugă automat coloanele `email` și `passwordHash` în bazele de date mai vechi. Utilizatorii existenți se păstrează.
+
+## Resetarea parolei (Forgot password)
+
+1. Utilizatorul trimite emailul la `POST /api/auth/forgot-password`.
+2. Dacă există un cont cu acel email, primește un link: `http://localhost:3000/reset-password?token=...`.
+3. Linkul deschide o pagină servită de backend, unde își alege parola nouă.
+
+Reguli:
+
+- Linkul e valabil 60 de minute și poate fi folosit o singură dată.
+- O cerere nouă anulează linkul anterior, iar pentru același cont se trimite cel mult un email pe minut.
+- În baza de date se salvează doar hash-ul tokenului, nu tokenul din email.
+- Răspunsul e același și când emailul nu există, ca să nu se poată afla ce adrese au cont.
+
+### Configurarea emailului
+
+Completează variabilele `SMTP_*` din `.env` (vezi `.env.example`). Pentru Gmail ai nevoie de verificarea în doi pași activă și de o „parolă de aplicație” (Cont Google → Securitate → Parole pentru aplicații), pe care o pui în `SMTP_PASS`.
+
+Fără `SMTP_HOST`, emailul nu se trimite, dar linkul de resetare apare în consola serverului, ca să poți testa local.
+
+Dacă frontendul va avea propria pagină de resetare, setează `RESET_PASSWORD_URL` (de exemplu `http://localhost:5173/reset-password`). Pagina primește `token` în URL și trimite `{ token, password }` la `POST /api/auth/reset-password`.
 
 ## Evenimente Socket.IO
 

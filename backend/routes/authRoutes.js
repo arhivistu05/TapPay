@@ -5,6 +5,11 @@ const {
     loginWithEmail,
     setCredentials
 } = require('../controllers/credentialsController');
+const {
+    forgotPassword,
+    verifyResetToken,
+    resetPassword
+} = require('../controllers/passwordResetController');
 const authenticateToken = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -23,5 +28,10 @@ router.post('/login', (req, res) => {
 
 router.post('/register', register);
 router.post('/credentials', authenticateToken, setCredentials);
+
+// Resetarea parolei prin email
+router.post('/forgot-password', forgotPassword);
+router.get('/reset-password/verify', verifyResetToken);
+router.post('/reset-password', resetPassword);
 
 module.exports = router;

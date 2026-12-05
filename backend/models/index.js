@@ -3,6 +3,7 @@ const sequelize = require('../config/database');
 const User = require('./User');
 const PaymentRequest = require('./PaymentRequest');
 const PaymentResponse = require('./PaymentResponse');
+const PasswordResetToken = require('./PasswordResetToken');
 
 // User - PaymentRequest
 User.hasMany(PaymentRequest, {
@@ -37,9 +38,22 @@ PaymentResponse.belongsTo(PaymentRequest, {
     as: 'request'
 });
 
+// User - PasswordResetToken
+User.hasMany(PasswordResetToken, {
+    foreignKey: 'userId',
+    as: 'passwordResetTokens',
+    onDelete: 'CASCADE'
+});
+
+PasswordResetToken.belongsTo(User, {
+    foreignKey: 'userId',
+    as: 'user'
+});
+
 module.exports = {
     sequelize,
     User,
     PaymentRequest,
-    PaymentResponse
+    PaymentResponse,
+    PasswordResetToken
 };
