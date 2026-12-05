@@ -30,6 +30,35 @@
  *           format: email
  *           nullable: true
  *           example: ana@example.com
+ *     Notification:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *         type:
+ *           type: string
+ *           enum: [new_request, payment_response, test]
+ *         title:
+ *           type: string
+ *           example: Payment request accepted
+ *         message:
+ *           type: string
+ *           example: 'bogdan accepted your request: Pizza (25.00 RON)'
+ *         url:
+ *           type: string
+ *           description: Pagina din aplicatie deschisa la click
+ *           example: /requests/1f0c...
+ *         requestId:
+ *           type: string
+ *           format: uuid
+ *           nullable: true
+ *         readAt:
+ *           type: string
+ *           format: date-time
+ *           nullable: true
+ *         createdAt:
+ *           type: string
+ *           format: date-time
  *     AuthResult:
  *       type: object
  *       properties:
@@ -517,4 +546,170 @@
  *         description: Cererea nu exista
  *       409:
  *         description: Utilizatorul a raspuns deja
+ */
+
+/**
+ * @openapi
+ * /api/notifications:
+ *   get:
+ *     tags: [Notifications]
+ *     summary: Ultimele notificari ale utilizatorului si numarul celor necitite
+ *     description: >
+ *       Notificarile noi sosesc si in timp real, prin evenimentul Socket.IO
+ *       `notification`, si ca notificari de sistem prin Web Push.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 50
+ *           default: 20
+ *     responses:
+ *       200:
+ *         description: Lista notificarilor
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 notifications:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Notification'
+ *                 unreadCount:
+ *                   type: integer
+ *       401:
+ *         description: Token lipsa sau invalid
+ */
+
+/**
+ * @openapi
+ * /api/notifications/read-all:
+ *   post:
+ *     tags: [Notifications]
+ *     summary: Marcheaza toate notificarile ca citite
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Numarul notificarilor marcate
+ */
+
+/**
+ * @openapi
+ * /api/notifications/{id}/read:
+ *   post:
+ *     tags: [Notifications]
+ *     summary: Marcheaza o notificare ca citita
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Notificarea actualizata
+ *       404:
+ *         description: Notificarea nu exista sau apartine altui utilizator
+ */
+
+/**
+ * @openapi
+ * /api/push/public-key:
+ *   get:
+ *     tags: [Notifications]
+ *     summary: Cheia publica VAPID, necesara browserului pentru abonarea la push
+ *     responses:
+ *       200:
+ *         description: Cheia publica
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 publicKey:
+ *                   type: string
+ */
+
+/**
+ * @openapi
+ * /api/push/subscribe:
+ *   post:
+ *     tags: [Notifications]
+ *     summary: Salveaza abonamentul Web Push al browserului curent
+ *     description: >
+ *       Abonamentul vine din `PushManager.subscribe()` in browser. Sunt
+ *       acceptate doar serviciile de push ale browserelor (Google, Mozilla,
+ *       Microsoft, Apple).
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [subscription]
+ *             properties:
+ *               subscription:
+ *                 type: object
+ *                 properties:
+ *                   endpoint:
+ *                     type: string
+ *                   keys:
+ *                     type: object
+ *                     properties:
+ *                       p256dh:
+ *                         type: string
+ *                       auth:
+ *                         type: string
+ *     responses:
+ *       200:
+ *         description: Abonament existent, actualizat
+ *       201:
+ *         description: Abonament nou salvat
+ *       400:
+ *         description: Abonament invalid
+ */
+
+/**
+ * @openapi
+ * /api/push/unsubscribe:
+ *   post:
+ *     tags: [Notifications]
+ *     summary: Sterge abonamentul Web Push (de exemplu la delogare)
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [endpoint]
+ *             properties:
+ *               endpoint:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Numarul abonamentelor sterse
+ */
+
+/**
+ * @openapi
+ * /api/push/test:
+ *   post:
+ *     tags: [Notifications]
+ *     summary: Trimite o notificare de proba catre utilizatorul curent
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: Notificare trimisa; `devices` = numarul de dispozitive abonate
  */

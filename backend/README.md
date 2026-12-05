@@ -46,6 +46,7 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 - migrarea bazei de date vechi
 - resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare, delogarea sesiunilor vechi
 - limitarea încercărilor repetate pe rutele de autentificare
+- notificările: salvarea, livrarea live, Web Push, abonamentele și curățarea celor expirate
 - crearea cererilor (UUID, link, cod QR, distribuirea către utilizatori, validări)
 - detaliile cererii (ce vede creatorul și ce vede destinatarul, calculul totalului)
 - acceptarea și refuzul (inclusiv răspuns dublu, cerere proprie, utilizator nou venit prin QR)
@@ -64,6 +65,13 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 | GET | `/api/auth/reset-password/verify` | Verifică dacă un link de resetare mai e valabil |
 | POST | `/api/auth/reset-password` | Setează parola nouă cu tokenul din email |
 | GET | `/reset-password?token=...` | Pagina din email, unde utilizatorul își alege parola nouă |
+| GET | `/api/notifications` | Ultimele notificări și numărul celor necitite |
+| POST | `/api/notifications/:id/read` | Marchează o notificare ca citită |
+| POST | `/api/notifications/read-all` | Marchează toate notificările ca citite |
+| GET | `/api/push/public-key` | Cheia publică VAPID, pentru abonarea browserului la push |
+| POST | `/api/push/subscribe` | Salvează abonamentul push al browserului curent |
+| POST | `/api/push/unsubscribe` | Șterge abonamentul push (de exemplu la delogare) |
+| POST | `/api/push/test` | Trimite o notificare de probă pe toate dispozitivele contului |
 | POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100), `reason` |
 | GET | `/api/requests/me` | Cererile create de mine |
 | GET | `/api/requests/incoming` | Cererile primite |
@@ -124,6 +132,22 @@ Dacă frontendul va avea propria pagină de resetare, setează `RESET_PASSWORD_U
   Peste limită, răspunsul este `429` cu antetul `Retry-After`. Limitele sunt păstrate în memorie și se resetează la repornirea serverului.
 - **Cheia `JWT_SECRET`** trebuie să fie lungă și secretă: cine o cunoaște se poate loga ca orice utilizator. Serverul afișează un avertisment dacă are sub 32 de caractere. `start-global.bat` generează automat o cheie aleatoare în `tools/jwt-secret.txt` (care nu se urcă în GitHub) și o folosește în locul celei din `.env`.
 
+## Notificări
+
+Când cineva primește o cerere nouă sau când cineva acceptă ori refuză o cerere, serverul trimite o notificare pe trei căi (`utils/notify.js`):
+
+1. **Salvată în baza de date** (tabelul `Notifications`): apare în clopoțelul din aplicație, inclusiv dacă utilizatorul nu era conectat atunci.
+2. **În timp real, prin Socket.IO** (evenimentul `notification`): apare pe orice pagină a aplicației deschise.
+3. **Notificare de sistem prin Web Push** (biblioteca `web-push`): apare pe telefon sau calculator chiar dacă aplicația e închisă, după ce utilizatorul apasă „Turn on notifications” și permite notificările.
+
+Detalii despre Web Push:
+
+- Cheile VAPID se generează automat la prima pornire în `backend/.vapid-keys.json`, care nu se urcă în GitHub. Opțional, le poți seta în `.env` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
+- Serverul trimite notificări doar către serviciile de push ale browserelor (Google, Mozilla, Microsoft, Apple), ca să nu poată fi folosit pentru a apela alte adrese.
+- Abonamentele expirate (permisiune retrasă, browser dezinstalat) se șterg automat.
+- Web Push cere o adresă `https` sau `localhost`. De pe telefon, pornește aplicația cu `start-global.bat`.
+- Pe iPhone (iOS 16.4 sau mai nou), notificările merg doar după ce TapPay e adăugat pe ecranul principal (Share → Add to Home Screen) și deschis de acolo.
+
 ## Evenimente Socket.IO
 
 Clientul se conectează cu `auth: { token }`.
@@ -133,3 +157,4 @@ Clientul se conectează cu `auth: { token }`.
 | `newPaymentRequest` | destinatari | s-a creat o cerere nouă |
 | `paymentResponse` | creatorul cererii | cineva a acceptat sau a refuzat |
 | `incomingRequestUpdated` | cel care a răspuns | răspunsul lui a fost salvat |
+| `notification` | destinatarul notificării | orice notificare nouă (cerere primită, răspuns la cererea ta) |

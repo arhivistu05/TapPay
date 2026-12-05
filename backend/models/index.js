@@ -4,6 +4,8 @@ const User = require('./User');
 const PaymentRequest = require('./PaymentRequest');
 const PaymentResponse = require('./PaymentResponse');
 const PasswordResetToken = require('./PasswordResetToken');
+const Notification = require('./Notification');
+const PushSubscription = require('./PushSubscription');
 
 // User - PaymentRequest
 User.hasMany(PaymentRequest, {
@@ -50,10 +52,36 @@ PasswordResetToken.belongsTo(User, {
     as: 'user'
 });
 
+// User - Notification
+User.hasMany(Notification, {
+    foreignKey: 'userId',
+    as: 'notifications',
+    onDelete: 'CASCADE'
+});
+
+Notification.belongsTo(User, {
+    foreignKey: 'userId',
+    as: 'user'
+});
+
+// User - PushSubscription
+User.hasMany(PushSubscription, {
+    foreignKey: 'userId',
+    as: 'pushSubscriptions',
+    onDelete: 'CASCADE'
+});
+
+PushSubscription.belongsTo(User, {
+    foreignKey: 'userId',
+    as: 'user'
+});
+
 module.exports = {
     sequelize,
     User,
     PaymentRequest,
     PaymentResponse,
-    PasswordResetToken
+    PasswordResetToken,
+    Notification,
+    PushSubscription
 };

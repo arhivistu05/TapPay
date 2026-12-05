@@ -21,3 +21,11 @@ De știut:
 - La prima pornire, scriptul generează o cheie secretă aleatoare pentru autentificare (`tools/jwt-secret.txt`), pentru că cea din `backend/.env` este publică în GitHub. Cheia rămâne doar pe calculatorul tău.
 - Rutele de autentificare limitează încercările repetate (detalii în `backend/README.md`).
 - Frontendul trimite cererile către backend prin serverul Vite (`/api`, `/socket.io`, `/reset-password`; vezi `frontend/vite.config.js`), așa că aplicația folosește o singură adresă.
+
+## Notificări
+
+- **În aplicație:** notificările noi apar pe orice pagină, iar clopoțelul de pe Dashboard păstrează lista lor și numărul celor necitite.
+- **Pe telefon și calculator:** apasă „Turn on notifications” (pe Dashboard sau în clopoțel) și permite notificările. Vei fi anunțat când cineva îți răspunde la o cerere, chiar dacă TapPay e închis. Cu „Send a test” verifici că merg.
+- **Pe iPhone:** deschide TapPay în Safari, apasă Share → Add to Home Screen, apoi deschide aplicația de pe ecranul principal și activează notificările.
+
+Notificările de pe telefon cer o adresă `https`, deci aplicația trebuie pornită cu `start-global.bat`.

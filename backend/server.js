@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const { sequelize } = require('./models');
 const authRoutes = require('./routes/authRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const { notificationRouter, pushRouter } = require('./routes/notificationRoutes');
 const setupSwagger = require('./docs/swagger');
 const runMigrations = require('./config/migrations');
 const resetPasswordPage = require('./routes/resetPasswordPage');
@@ -36,6 +37,8 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/requests', paymentRoutes);
+app.use('/api/notifications', notificationRouter);
+app.use('/api/push', pushRouter);
 app.use(resetPasswordPage);
 
 setupSwagger(app);
