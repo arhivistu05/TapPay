@@ -1,11 +1,9 @@
 const {
-    sequelize,
     User,
     PaymentRequest,
     PaymentResponse
 } = require('../models');
 
-const { Op } = require('sequelize');
 const QRCode = require('qrcode');
 const { formatAmount, notifySafely } = require('../utils/notify');
 
@@ -37,86 +35,22 @@ const createRequest = async (req, res) => {
         const frontendUrl = process.env.FRONTEND_URL ||
             'http://localhost:5173';
 
-        const result = await sequelize.transaction(async (transaction) => {
-
-            // Crearea cererii de plata
-            const paymentRequest = await PaymentRequest.create({
-                amount,
-                reason: reason.trim(),
-                requesterId
-            }, { transaction });
-
-            // Selectarea tuturor utilizatorilor, exceptand creatorul
-            const recipients = await User.findAll({
-                where: {
-                    id: {
-                        [Op.ne]: requesterId
-                    }
-                },
-                attributes: ['id', 'username'],
-                transaction
-            });
-
-            // Distribuirea cererii catre utilizatori
-            if (recipients.length > 0) {
-                await PaymentResponse.bulkCreate(
-                    recipients.map(user => ({
-                        requestId: paymentRequest.id,
-                        requesteeId: user.id,
-                        status: 'pending'
-                    })),
-                    {
-                        transaction,
-                        validate: true
-                    }
-                );
-            }
-
-            const paymentUrl =
-                `${frontendUrl}/pay/${paymentRequest.id}`;
-
-            const qrCode = await QRCode.toDataURL(paymentUrl);
-
-            return {
-                paymentRequest,
-                recipients,
-                paymentUrl,
-                qrCode
-            };
+        // Cererea nu se trimite nimanui automat: o vad doar cei care
+        // scaneaza codul QR sau deschid linkul (vezi joinRequest)
+        const paymentRequest = await PaymentRequest.create({
+            amount,
+            reason: reason.trim(),
+            requesterId
         });
 
-        // Notificarea utilizatorilor conectati
-        const io = req.app.get('io');
-
-        if (io) {
-            result.recipients.forEach(user => {
-                io.to(`user_${user.id}`).emit('newPaymentRequest', {
-                    requestId: result.paymentRequest.id,
-                    requester: requester.username,
-                    requesterId,
-                    amount,
-                    reason: reason.trim(),
-                    status: 'pending',
-                    message: `${requester.username} sent you a payment request`
-                });
-            });
-        }
-
-        // Notificari salvate + push catre destinatari
-        await Promise.all(result.recipients.map(user => notifySafely(io, user.id, {
-            type: 'new_request',
-            title: 'New payment request',
-            message: `${requester.username} requests ${formatAmount(amount)}: ${reason.trim()}`,
-            url: `/pay/${result.paymentRequest.id}`,
-            requestId: result.paymentRequest.id
-        })));
+        const paymentUrl = `${frontendUrl}/pay/${paymentRequest.id}`;
+        const qrCode = await QRCode.toDataURL(paymentUrl);
 
         return res.status(201).json({
             message: 'Payment request created successfully',
-            paymentRequest: result.paymentRequest,
-            paymentUrl: result.paymentUrl,
-            qrCode: result.qrCode,
-            recipientsCount: result.recipients.length
+            paymentRequest,
+            paymentUrl,
+            qrCode
         });
 
     } catch (error) {
@@ -207,6 +141,71 @@ const getRequestById = async (req, res) => {
             total,
             paymentUrl,
             qrCode
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        return res.status(500).json({
+            message: 'Internal server error'
+        });
+    }
+};
+
+// Deschiderea unei cereri prin codul QR sau link.
+// Utilizatorul devine destinatar (status pending): cererea apare la el in
+// "Incoming", iar creatorul il vede in lista de raspunsuri.
+const joinRequest = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const requesteeId = req.user.id;
+
+        const paymentRequest = await PaymentRequest.findByPk(id);
+
+        if (!paymentRequest) {
+            return res.status(404).json({
+                message: 'Payment request not found'
+            });
+        }
+
+        if (paymentRequest.requesterId === requesteeId) {
+            return res.status(400).json({
+                message: 'You cannot join your own request'
+            });
+        }
+
+        const requestee = await User.findByPk(requesteeId);
+
+        if (!requestee) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        const [response, created] = await PaymentResponse.findOrCreate({
+            where: {
+                requestId: id,
+                requesteeId
+            },
+            defaults: {
+                status: 'pending'
+            }
+        });
+
+        // Creatorul vede imediat cine a deschis cererea
+        const io = req.app.get('io');
+
+        if (created && io) {
+            io.to(`user_${paymentRequest.requesterId}`)
+                .emit('requestViewed', {
+                    requestId: paymentRequest.id,
+                    requestee: requestee.username
+                });
+        }
+
+        return res.status(created ? 201 : 200).json({
+            message: created ? 'Joined payment request' : 'Already joined',
+            status: response.status
         });
 
     } catch (error) {
@@ -336,5 +335,6 @@ const respondToRequest = async (req, res) => {
 module.exports = {
     createRequest,
     getRequestById,
+    joinRequest,
     respondToRequest
 };

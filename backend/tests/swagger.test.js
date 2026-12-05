@@ -23,6 +23,7 @@ describe('Documentatia API (Swagger)', () => {
             '/api/requests/incoming',
             '/api/requests/me',
             '/api/requests/{id}',
+            '/api/requests/{id}/join',
             '/api/requests/{id}/respond'
         ]);
     });

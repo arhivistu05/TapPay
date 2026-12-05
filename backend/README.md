@@ -47,7 +47,8 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 - resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare, delogarea sesiunilor vechi
 - limitarea încercărilor repetate pe rutele de autentificare
 - notificările: salvarea, livrarea live, Web Push, abonamentele și curățarea celor expirate
-- crearea cererilor (UUID, link, cod QR, distribuirea către utilizatori, validări)
+- crearea cererilor (UUID, link, cod QR, validări) și faptul că nu ajung la nimeni automat
+- deschiderea cererii prin QR sau link
 - detaliile cererii (ce vede creatorul și ce vede destinatarul, calculul totalului)
 - acceptarea și refuzul (inclusiv răspuns dublu, cerere proprie, utilizator nou venit prin QR)
 - notificările în timp real trimise prin Socket.IO
@@ -72,10 +73,11 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 | POST | `/api/push/subscribe` | Salvează abonamentul push al browserului curent |
 | POST | `/api/push/unsubscribe` | Șterge abonamentul push (de exemplu la delogare) |
 | POST | `/api/push/test` | Trimite o notificare de probă pe toate dispozitivele contului |
-| POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100), `reason` |
+| POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100), `reason`. Nu se trimite nimănui automat |
 | GET | `/api/requests/me` | Cererile create de mine |
 | GET | `/api/requests/incoming` | Cererile primite |
 | GET | `/api/requests/:id` | Detaliile unei cereri |
+| POST | `/api/requests/:id/join` | Deschiderea cererii prin QR sau link: utilizatorul devine destinatar |
 | POST | `/api/requests/:id/respond` | Răspuns: `accepted` sau `declined` |
 
 ## Autentificare
@@ -132,9 +134,18 @@ Dacă frontendul va avea propria pagină de resetare, setează `RESET_PASSWORD_U
   Peste limită, răspunsul este `429` cu antetul `Retry-After`. Limitele sunt păstrate în memorie și se resetează la repornirea serverului.
 - **Cheia `JWT_SECRET`** trebuie să fie lungă și secretă: cine o cunoaște se poate loga ca orice utilizator. Serverul afișează un avertisment dacă are sub 32 de caractere. `start-global.bat` generează automat o cheie aleatoare în `tools/jwt-secret.txt` (care nu se urcă în GitHub) și o folosește în locul celei din `.env`.
 
+## Cine vede o cerere
+
+O cerere nouă nu ajunge automat la nimeni. Pagina deschisă din codul QR sau din link (`/pay/:id`) apelează `POST /api/requests/:id/join`, iar utilizatorul devine destinatar (status `pending`):
+
+- cererea apare la el în „Incoming”, ca să poată răspunde și mai târziu;
+- creatorul îl vede imediat în lista de răspunsuri a cererii (evenimentul `requestViewed`).
+
+Răspunsul (`accepted` sau `declined`) poate fi dat o singură dată.
+
 ## Notificări
 
-Când cineva primește o cerere nouă sau când cineva acceptă ori refuză o cerere, serverul trimite o notificare pe trei căi (`utils/notify.js`):
+Când cineva acceptă sau refuză o cerere, serverul trimite o notificare pe trei căi (`utils/notify.js`):
 
 1. **Salvată în baza de date** (tabelul `Notifications`): apare în clopoțelul din aplicație, inclusiv dacă utilizatorul nu era conectat atunci.
 2. **În timp real, prin Socket.IO** (evenimentul `notification`): apare pe orice pagină a aplicației deschise.
@@ -154,7 +165,7 @@ Clientul se conectează cu `auth: { token }`.
 
 | Eveniment | Primit de | Când |
 |---|---|---|
-| `newPaymentRequest` | destinatari | s-a creat o cerere nouă |
+| `requestViewed` | creatorul cererii | cineva a deschis cererea (QR sau link) |
 | `paymentResponse` | creatorul cererii | cineva a acceptat sau a refuzat |
 | `incomingRequestUpdated` | cel care a răspuns | răspunsul lui a fost salvat |
-| `notification` | destinatarul notificării | orice notificare nouă (cerere primită, răspuns la cererea ta) |
+| `notification` | destinatarul notificării | orice notificare nouă (de exemplu, răspuns la cererea ta) |

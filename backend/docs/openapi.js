@@ -342,8 +342,8 @@
  *     tags: [Payment requests]
  *     summary: Creeaza o cerere de plata si genereaza codul QR
  *     description: >
- *       Cererea este trimisa tuturor celorlalti utilizatori (status pending),
- *       care primesc evenimentul Socket.IO `newPaymentRequest`.
+ *       Cererea nu este trimisa nimanui automat. O vad doar cei care scaneaza
+ *       codul QR sau deschid linkul (vezi `POST /api/requests/{id}/join`).
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -380,8 +380,6 @@
  *                 qrCode:
  *                   type: string
  *                   description: Imagine PNG ca data URL
- *                 recipientsCount:
- *                   type: integer
  *       400:
  *         description: Date invalide
  *       401:
@@ -500,6 +498,37 @@
  *         description: Detaliile cererii
  *       401:
  *         description: Token lipsa sau invalid
+ *       404:
+ *         description: Cererea nu exista
+ */
+
+/**
+ * @openapi
+ * /api/requests/{id}/join:
+ *   post:
+ *     tags: [Payment requests]
+ *     summary: Deschide o cerere primita prin codul QR sau link
+ *     description: >
+ *       Utilizatorul devine destinatar (status pending): cererea apare la el
+ *       in `GET /api/requests/incoming`, iar creatorul il vede in lista de
+ *       raspunsuri si primeste evenimentul Socket.IO `requestViewed`.
+ *       Apelat automat de pagina de raspuns (`/pay/:id`).
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: Cererea era deja deschisa; `status` = raspunsul curent
+ *       201:
+ *         description: Utilizatorul a devenit destinatar (status pending)
+ *       400:
+ *         description: Creatorul nu isi poate deschide propria cerere ca destinatar
  *       404:
  *         description: Cererea nu exista
  */
