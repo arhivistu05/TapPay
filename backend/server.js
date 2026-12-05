@@ -11,6 +11,7 @@ const authRoutes = require('./routes/authRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const setupSwagger = require('./docs/swagger');
 const runMigrations = require('./config/migrations');
+const resetPasswordPage = require('./routes/resetPasswordPage');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -35,6 +36,7 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/requests', paymentRoutes);
+app.use(resetPasswordPage);
 
 setupSwagger(app);
 

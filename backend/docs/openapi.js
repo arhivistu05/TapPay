@@ -217,6 +217,97 @@
 
 /**
  * @openapi
+ * /api/auth/forgot-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Cere un link de resetare a parolei pe email
+ *     description: >
+ *       Daca exista un cont cu acest email, se trimite un link de resetare
+ *       valabil 60 de minute. Raspunsul este acelasi si cand emailul nu exista,
+ *       ca sa nu se poata afla ce adrese au cont. Pentru acelasi cont se
+ *       trimite cel mult un email pe minut. Fara SMTP configurat, linkul este
+ *       afisat in consola serverului (doar in dezvoltare).
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 example: ana@example.com
+ *     responses:
+ *       200:
+ *         description: Cerere primita (mesaj generic)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       400:
+ *         description: Email invalid
+ */
+
+/**
+ * @openapi
+ * /api/auth/reset-password/verify:
+ *   get:
+ *     tags: [Auth]
+ *     summary: Verifica daca un link de resetare mai este valabil
+ *     parameters:
+ *       - in: query
+ *         name: token
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Rezultatul verificarii
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 valid:
+ *                   type: boolean
+ */
+
+/**
+ * @openapi
+ * /api/auth/reset-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Seteaza parola noua folosind tokenul din email
+ *     description: >
+ *       Tokenul poate fi folosit o singura data. Dupa resetare, toate
+ *       celelalte linkuri de resetare ale contului devin invalide.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, password]
+ *             properties:
+ *               token:
+ *                 type: string
+ *                 description: Valoarea parametrului token din linkul primit pe email
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *                 maxLength: 128
+ *     responses:
+ *       200:
+ *         description: Parola a fost schimbata
+ *       400:
+ *         description: Link invalid, folosit sau expirat, ori parola invalida
+ */
+
+/**
+ * @openapi
  * /api/requests:
  *   post:
  *     tags: [Payment requests]

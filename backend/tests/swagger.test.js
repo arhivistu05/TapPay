@@ -7,8 +7,11 @@ describe('Documentatia API (Swagger)', () => {
     test('descrie toate rutele aplicatiei', () => {
         expect(Object.keys(swaggerSpec.paths).sort()).toEqual([
             '/api/auth/credentials',
+            '/api/auth/forgot-password',
             '/api/auth/login',
             '/api/auth/register',
+            '/api/auth/reset-password',
+            '/api/auth/reset-password/verify',
             '/api/requests',
             '/api/requests/incoming',
             '/api/requests/me',
