@@ -6,3 +6,5 @@ node_modules/
 *.sqlite-shm
 dist/
 coverage/
+# cloudflared si fisierele generate de start-global.ps1
+tools/
