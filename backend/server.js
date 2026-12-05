@@ -9,6 +9,7 @@ const { Server } = require('socket.io');
 const { sequelize } = require('./models');
 const authRoutes = require('./routes/authRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const setupSwagger = require('./docs/swagger');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,6 +34,8 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/requests', paymentRoutes);
+
+setupSwagger(app);
 
 app.get('/', (req, res) => {
     res.json({
