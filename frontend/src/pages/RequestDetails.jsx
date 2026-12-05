@@ -1,7 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { io } from 'socket.io-client';
-import api, { API_ORIGIN } from '../services/api';
+import api from '../services/api';
+import { useSocketEvent } from '../notifications/NotificationsContext';
+
+async function fetchRequestDetails(id) {
+    try {
+        const response = await api.get(`/requests/${id}`);
+        return { data: response.data };
+    } catch (err) {
+        return {
+            error: err.response?.data?.message || 'Failed to fetch request details'
+        };
+    }
+}
 
 function RequestDetails() {
     const { id } = useParams();
@@ -10,40 +21,42 @@ function RequestDetails() {
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        const fetchRequestDetails = async () => {
-            try {
-                const response = await api.get(`/requests/${id}`);
-                setRequest(response.data);
-                setError('');
-            } catch (err) {
-                setError(
-                    err.response?.data?.message ||
-                        'Failed to fetch request details'
-                );
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        if (id) {
-            fetchRequestDetails();
+    const applyResult = useCallback((result) => {
+        if (result.data) {
+            setRequest(result.data);
+            setError('');
+        } else {
+            setError(result.error);
         }
 
-        const socket = io(API_ORIGIN, {
-            auth: {
-                token: localStorage.getItem('token')
-            }
+        setLoading(false);
+    }, []);
+
+    useEffect(() => {
+        if (!id) {
+            return undefined;
+        }
+
+        let cancelled = false;
+
+        fetchRequestDetails(id).then((result) => {
+            if (!cancelled) applyResult(result);
         });
 
-        socket.on('paymentResponse', (data) => {
-            if (data.requestId === id) {
-                fetchRequestDetails();
-            }
-        });
+        return () => {
+            cancelled = true;
+        };
+    }, [id, applyResult]);
 
-        return () => socket.disconnect();
-    }, [id]);
+    // Raspunsurile noi si cei care deschid cererea apar imediat
+    const refreshIfThisRequest = (data) => {
+        if (data.requestId === id) {
+            fetchRequestDetails(id).then(applyResult);
+        }
+    };
+
+    useSocketEvent('paymentResponse', refreshIfThisRequest);
+    useSocketEvent('requestViewed', refreshIfThisRequest);
 
     const handleCopyLink = async () => {
         if (!request?.paymentUrl) return;
@@ -193,7 +206,8 @@ function RequestDetails() {
                         </div>
                     ) : (
                         <p className="muted-text empty-state">
-                            No responses yet.
+                            No one has opened this request yet. Share the QR
+                            code or the link with your friends.
                         </p>
                     )}
                 </section>

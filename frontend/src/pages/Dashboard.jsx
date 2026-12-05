@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { io } from 'socket.io-client';
-import api, { API_ORIGIN } from '../services/api';
+import api from '../services/api';
+import { useNotifications, useSocketEvent } from '../notifications/NotificationsContext';
+import NotificationBell from '../notifications/NotificationBell';
+import EnableNotificationsCard from '../notifications/EnableNotificationsCard';
 
 function getStoredUser() {
     try {
@@ -41,12 +43,12 @@ function Dashboard() {
     const [incomingRequests, setIncomingRequests] = useState([]);
     const [pendingIncoming, setPendingIncoming] = useState(0);
     const [respondingId, setRespondingId] = useState(null);
-    const [notification, setNotification] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
 
     const navigate = useNavigate();
     const user = getStoredUser();
+    const { cleanupBeforeLogout } = useNotifications();
 
     const applyDashboardPayload = useCallback((payload) => {
         setMyRequests(payload.myRequests);
@@ -88,31 +90,16 @@ function Dashboard() {
                 }
             });
 
-        const socket = io(API_ORIGIN, {
-            auth: {
-                token: localStorage.getItem('token')
-            }
-        });
-
-        socket.on('paymentResponse', (data) => {
-            setNotification(data.message);
-            refreshDashboard();
-        });
-
-        socket.on('newPaymentRequest', (data) => {
-            setNotification(data.message);
-            refreshDashboard();
-        });
-
-        socket.on('incomingRequestUpdated', () => {
-            refreshDashboard();
-        });
-
         return () => {
             cancelled = true;
-            socket.disconnect();
         };
-    }, [applyDashboardPayload, refreshDashboard]);
+    }, [applyDashboardPayload]);
+
+    // Actualizari in timp real (notificarea propriu-zisa apare global)
+    useSocketEvent('paymentResponse', refreshDashboard);
+    useSocketEvent('newPaymentRequest', refreshDashboard);
+    useSocketEvent('incomingRequestUpdated', refreshDashboard);
+    useSocketEvent('requestViewed', refreshDashboard);
 
     const handleRespond = async (requestId, status) => {
         setError('');
@@ -131,7 +118,8 @@ function Dashboard() {
         }
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        await cleanupBeforeLogout();
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         navigate('/login', { replace: true });
@@ -161,28 +149,7 @@ function Dashboard() {
                     </div>
 
                     <div className="brand-topbar-actions">
-                        <span
-                            className="icon-pill"
-                            title={`${pendingIncoming} pending incoming`}
-                            aria-label={`${pendingIncoming} pending incoming requests`}
-                        >
-                            <svg
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            >
-                                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                            </svg>
-                            {pendingIncoming > 0 && (
-                                <span className="bell-dot" />
-                            )}
-                        </span>
+                        <NotificationBell />
 
                         <button
                             type="button"
@@ -199,18 +166,7 @@ function Dashboard() {
                     Welcome, {user?.username || 'user'}!
                 </h1>
 
-                {notification && (
-                    <div className="notification">
-                        <span>{notification}</span>
-                        <button
-                            type="button"
-                            className="notification-close"
-                            onClick={() => setNotification('')}
-                        >
-                            Close
-                        </button>
-                    </div>
-                )}
+                <EnableNotificationsCard />
 
                 {error && <p className="error">{error}</p>}
 
@@ -247,7 +203,9 @@ function Dashboard() {
 
                     {!loading && incomingRequests.length === 0 && !error && (
                         <p className="muted-text empty-state">
-                            No incoming payment requests yet.
+                            No incoming payment requests yet. Scan a
+                            friend&apos;s QR code or open their link to see
+                            their request here.
                         </p>
                     )}
 
