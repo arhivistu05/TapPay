@@ -44,7 +44,8 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 - autentificarea doar cu username (utilizator nou, utilizator existent, date invalide)
 - înregistrarea și logarea cu email și parolă, inclusiv adăugarea unei parole la un cont vechi
 - migrarea bazei de date vechi
-- resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare
+- resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare, delogarea sesiunilor vechi
+- limitarea încercărilor repetate pe rutele de autentificare
 - crearea cererilor (UUID, link, cod QR, distribuirea către utilizatori, validări)
 - detaliile cererii (ce vede creatorul și ce vede destinatarul, calculul totalului)
 - acceptarea și refuzul (inclusiv răspuns dublu, cerere proprie, utilizator nou venit prin QR)
@@ -105,6 +106,23 @@ Completează variabilele `SMTP_*` din `.env` (vezi `.env.example`). Pentru Gmail
 Fără `SMTP_HOST`, emailul nu se trimite, dar linkul de resetare apare în consola serverului, ca să poți testa local.
 
 Dacă frontendul va avea propria pagină de resetare, setează `RESET_PASSWORD_URL` (de exemplu `http://localhost:5173/reset-password`). Pagina primește `token` în URL și trimite `{ token, password }` la `POST /api/auth/reset-password`.
+
+## Securitate (aplicația accesibilă de pe internet)
+
+- **Sesiuni după resetare:** după resetarea parolei, tokenurile emise înainte nu mai sunt acceptate, nici de API, nici de Socket.IO, iar conexiunile live ale contului sunt închise. Cine era logat (inclusiv cineva care a furat sesiunea) trebuie să se logheze din nou.
+- **Limitarea încercărilor**, per adresă IP (prin tunelul Cloudflare se folosește antetul `CF-Connecting-IP`):
+
+  | Rută | Limită |
+  |---|---|
+  | `POST /api/auth/login` | 20 de încercări eșuate / 15 min (cele reușite nu se numără) |
+  | `POST /api/auth/register` | 30 / oră |
+  | `POST /api/auth/forgot-password` | 10 / 15 min (plus maximum un email pe minut pentru același cont) |
+  | `POST /api/auth/reset-password` | 20 / 15 min |
+  | `GET /api/auth/reset-password/verify` | 60 / 15 min |
+  | `POST /api/auth/credentials` | 20 / 15 min |
+
+  Peste limită, răspunsul este `429` cu antetul `Retry-After`. Limitele sunt păstrate în memorie și se resetează la repornirea serverului.
+- **Cheia `JWT_SECRET`** trebuie să fie lungă și secretă: cine o cunoaște se poate loga ca orice utilizator. Serverul afișează un avertisment dacă are sub 32 de caractere. `start-global.bat` generează automat o cheie aleatoare în `tools/jwt-secret.txt` (care nu se urcă în GitHub) și o folosește în locul celei din `.env`.
 
 ## Evenimente Socket.IO
 

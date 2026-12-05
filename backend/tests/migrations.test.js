@@ -39,6 +39,7 @@ test('adauga coloanele lipsa si pastreaza utilizatorii existenti', async () => {
     const columns = await db.getQueryInterface().describeTable('Users');
     expect(columns.email).toBeDefined();
     expect(columns.passwordHash).toBeDefined();
+    expect(columns.passwordChangedAt).toBeDefined();
 
     const [rows] = await db.query('SELECT username, email FROM `Users`');
     expect(rows).toEqual([{ username: 'vechi', email: null }]);

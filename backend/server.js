@@ -3,7 +3,6 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const http = require('http');
-const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 
 const { sequelize } = require('./models');
@@ -12,6 +11,7 @@ const paymentRoutes = require('./routes/paymentRoutes');
 const setupSwagger = require('./docs/swagger');
 const runMigrations = require('./config/migrations');
 const resetPasswordPage = require('./routes/resetPasswordPage');
+const { verifySessionToken } = require('./utils/session');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -46,15 +46,11 @@ app.get('/', (req, res) => {
     });
 });
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
     try {
         const token = socket.handshake.auth.token;
 
-        socket.user = jwt.verify(
-            token,
-            process.env.JWT_SECRET,
-            { algorithms: ['HS256'] }
-        );
+        socket.user = await verifySessionToken(token);
 
         next();
 
@@ -77,6 +73,14 @@ async function startServer() {
     try {
         if (!process.env.JWT_SECRET) {
             throw new Error('JWT_SECRET is missing');
+        }
+
+        if (process.env.JWT_SECRET.length < 32) {
+            console.warn(
+                '[security] JWT_SECRET is too short (under 32 characters). ' +
+                'Anyone who knows it can log in as any user: use a long random value, ' +
+                'especially when the app is reachable from the internet.'
+            );
         }
 
         await sequelize.authenticate();

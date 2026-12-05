@@ -13,6 +13,7 @@ $frontend = Join-Path $root 'frontend'
 $tools = Join-Path $root 'tools'
 $tunnelLog = Join-Path $tools 'cloudflared.log'
 $urlFile = Join-Path $tools 'tappay-url.txt'
+$secretFile = Join-Path $tools 'jwt-secret.txt'
 $cloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 
 $env:Path = "$env:ProgramFiles\nodejs;$env:Path"
@@ -101,9 +102,20 @@ try {
     Write-Host "   Adresa publica: $publicUrl"
     Set-Content -Path $urlFile -Value $publicUrl -Encoding ascii
 
-    # 5. Backendul: codurile QR si linkurile din email folosesc adresa publica
+    # 5. Cheia secreta pentru tokenuri: aleatoare, pastrata doar pe acest calculator
+    #    (cea din backend/.env este publica in GitHub, deci nu e sigura pe internet)
+    if (-not (Test-Path $secretFile)) {
+        $bytes = New-Object byte[] 48
+        [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        Set-Content -Path $secretFile -Value ([Convert]::ToBase64String($bytes)) -Encoding ascii
+        Write-Step 'Am generat o cheie secreta noua pentru autentificare (tools/jwt-secret.txt)'
+    }
+    $jwtSecret = (Get-Content $secretFile -Raw).Trim()
+
+    # 6. Backendul: codurile QR si linkurile din email folosesc adresa publica
     Write-Step 'Pornesc backendul (port 3000)'
     $backendCommand = "`$host.UI.RawUI.WindowTitle = 'TapPay backend'; " +
+        "`$env:JWT_SECRET = '$jwtSecret'; " +
         "`$env:FRONTEND_URL = '$publicUrl'; " +
         "`$env:RESET_PASSWORD_URL = '$publicUrl/reset-password'; " +
         "Set-Location '$backend'; npm.cmd start"
@@ -111,7 +123,7 @@ try {
         -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $backendCommand
     if (-not (Wait-Url 'http://localhost:3000/' 40)) { throw 'Backendul nu a pornit. Vezi fereastra TapPay backend.' }
 
-    # 6. Frontendul
+    # 7. Frontendul
     Write-Step 'Pornesc frontendul (port 5173)'
     $frontendCommand = "`$host.UI.RawUI.WindowTitle = 'TapPay frontend'; " +
         "Set-Location '$frontend'; npm.cmd run dev"
@@ -119,7 +131,7 @@ try {
         -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $frontendCommand
     if (-not (Wait-Url 'http://localhost:5173/' 60)) { throw 'Frontendul nu a pornit. Vezi fereastra TapPay frontend.' }
 
-    # 7. Verific adresa publica
+    # 8. Verific adresa publica
     Write-Step 'Verific adresa publica'
     if (Wait-Url $publicUrl 60) {
         Write-Host '   Aplicatia raspunde prin Cloudflare.'

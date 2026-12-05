@@ -13,6 +13,7 @@ function createFakeIo() {
 
     return {
         emitted,
+        disconnected: [],
         to(room) {
             return {
                 emit(event, payload) {
@@ -20,8 +21,18 @@ function createFakeIo() {
                 }
             };
         },
+        in(room) {
+            const io = this;
+
+            return {
+                disconnectSockets() {
+                    io.disconnected.push(room);
+                }
+            };
+        },
         clear() {
             emitted.length = 0;
+            this.disconnected.length = 0;
         }
     };
 }

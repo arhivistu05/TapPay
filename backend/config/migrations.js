@@ -24,6 +24,14 @@ async function addMissingUserColumns(sequelize) {
         console.log('Migration: added Users.passwordHash');
     }
 
+    if (!columns.passwordChangedAt) {
+        await queryInterface.addColumn('Users', 'passwordChangedAt', {
+            type: DataTypes.DATE,
+            allowNull: true
+        });
+        console.log('Migration: added Users.passwordChangedAt');
+    }
+
     // SQLite nu permite UNIQUE la ADD COLUMN, asa ca folosim un index.
     // Mai multe valori NULL sunt permise (conturile fara email).
     await sequelize.query(

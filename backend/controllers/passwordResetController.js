@@ -5,7 +5,8 @@
 // 2. GET  /api/auth/reset-password/verify?token=...
 //    -> pagina de resetare verifica daca linkul mai este valabil
 // 3. POST /api/auth/reset-password { token, password }
-//    -> se seteaza parola noua; tokenul nu mai poate fi folosit
+//    -> se seteaza parola noua; tokenul nu mai poate fi folosit, iar
+//       sesiunile deschise inainte de resetare sunt delogate
 
 const crypto = require('crypto');
 const { Op } = require('sequelize');
@@ -177,9 +178,17 @@ const resetPassword = async (req, res) => {
         }
 
         user.passwordHash = await hashPassword(password);
+        user.passwordChangedAt = new Date();
         await user.save();
 
         await PasswordResetToken.destroy({ where: { userId: user.id } });
+
+        // Sesiunile deschise inainte de resetare sunt inchise
+        const io = req.app.get('io');
+
+        if (io) {
+            io.in(`user_${user.id}`).disconnectSockets(true);
+        }
 
         return res.status(200).json({
             message: 'Your password has been reset. You can now log in with your new password.'
