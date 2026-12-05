@@ -7,6 +7,7 @@ const {
 
 const { Op } = require('sequelize');
 const QRCode = require('qrcode');
+const { formatAmount, notifySafely } = require('../utils/notify');
 
 // Crearea unei cereri de plata
 const createRequest = async (req, res) => {
@@ -100,6 +101,15 @@ const createRequest = async (req, res) => {
                 });
             });
         }
+
+        // Notificari salvate + push catre destinatari
+        await Promise.all(result.recipients.map(user => notifySafely(io, user.id, {
+            type: 'new_request',
+            title: 'New payment request',
+            message: `${requester.username} requests ${formatAmount(amount)}: ${reason.trim()}`,
+            url: `/pay/${result.paymentRequest.id}`,
+            requestId: result.paymentRequest.id
+        })));
 
         return res.status(201).json({
             message: 'Payment request created successfully',
@@ -297,6 +307,17 @@ const respondToRequest = async (req, res) => {
                     status
                 });
         }
+
+        // Notificare salvata + push catre creatorul cererii
+        await notifySafely(io, paymentRequest.requesterId, {
+            type: 'payment_response',
+            title: status === 'accepted'
+                ? 'Payment request accepted'
+                : 'Payment request declined',
+            message: `${requestee.username} ${status} your request: ${paymentRequest.reason} (${formatAmount(paymentRequest.amount)})`,
+            url: `/requests/${paymentRequest.id}`,
+            requestId: paymentRequest.id
+        });
 
         return res.status(created ? 201 : 200).json({
             message: 'Response recorded successfully',

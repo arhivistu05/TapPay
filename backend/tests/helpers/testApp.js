@@ -7,6 +7,7 @@ const jwt = require('jsonwebtoken');
 
 const authRoutes = require('../../routes/authRoutes');
 const paymentRoutes = require('../../routes/paymentRoutes');
+const { notificationRouter, pushRouter } = require('../../routes/notificationRoutes');
 
 function createFakeIo() {
     const emitted = [];
@@ -45,6 +46,8 @@ function createTestApp() {
     app.use(express.json());
     app.use('/api/auth', authRoutes);
     app.use('/api/requests', paymentRoutes);
+    app.use('/api/notifications', notificationRouter);
+    app.use('/api/push', pushRouter);
 
     return { app, io };
 }
