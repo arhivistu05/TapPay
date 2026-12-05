@@ -10,6 +10,7 @@ const { sequelize } = require('./models');
 const authRoutes = require('./routes/authRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const setupSwagger = require('./docs/swagger');
+const runMigrations = require('./config/migrations');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -81,6 +82,8 @@ async function startServer() {
 
         await sequelize.sync();
         console.log('Database tables created successfully!');
+
+        await runMigrations(sequelize);
 
         server.on('error', (error) => {
             console.error('Server error:', error.message);

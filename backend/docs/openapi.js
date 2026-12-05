@@ -25,6 +25,20 @@
  *         username:
  *           type: string
  *           example: ana
+ *         email:
+ *           type: string
+ *           format: email
+ *           nullable: true
+ *           example: ana@example.com
+ *     AuthResult:
+ *       type: object
+ *       properties:
+ *         message:
+ *           type: string
+ *         user:
+ *           $ref: '#/components/schemas/User'
+ *         token:
+ *           type: string
  *     PaymentRequest:
  *       type: object
  *       properties:
@@ -68,41 +82,137 @@
  * /api/auth/login:
  *   post:
  *     tags: [Auth]
- *     summary: Autentificare doar cu numele de utilizator
- *     description: Daca utilizatorul nu exista, este creat (raspuns 201).
+ *     summary: Autentificare cu email si parola, sau doar cu username
+ *     description: >
+ *       Cu `{ email, password }` se verifica parola contului.
+ *       Cu `{ username }` functioneaza logarea simpla: daca utilizatorul
+ *       nu exista, este creat (raspuns 201). Conturile care au parola
+ *       nu mai pot fi accesate doar cu username (raspuns 401).
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             oneOf:
+ *               - type: object
+ *                 title: Email si parola
+ *                 required: [email, password]
+ *                 properties:
+ *                   email:
+ *                     type: string
+ *                     format: email
+ *                     example: ana@example.com
+ *                   password:
+ *                     type: string
+ *                     format: password
+ *                     example: parola-sigura-123
+ *               - type: object
+ *                 title: Doar username
+ *                 required: [username]
+ *                 properties:
+ *                   username:
+ *                     type: string
+ *                     example: ana
+ *     responses:
+ *       200:
+ *         description: Autentificat
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AuthResult'
+ *       201:
+ *         description: Utilizator nou creat si autentificat (doar username)
+ *       400:
+ *         description: Date lipsa sau invalide
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Email sau parola gresite, ori contul cere parola
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+
+/**
+ * @openapi
+ * /api/auth/register:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Creeaza un cont cu username, email si parola
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [username]
+ *             required: [username, email, password]
  *             properties:
  *               username:
  *                 type: string
+ *                 maxLength: 50
  *                 example: ana
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 example: ana@example.com
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *                 maxLength: 128
+ *                 example: parola-sigura-123
+ *     responses:
+ *       201:
+ *         description: Cont creat; raspunsul contine si tokenul
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AuthResult'
+ *       400:
+ *         description: Date invalide (email gresit, parola prea scurta etc.)
+ *       409:
+ *         description: Username sau email deja folosit
+ */
+
+/**
+ * @openapi
+ * /api/auth/credentials:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Adauga email si parola la un cont creat doar cu username
+ *     description: >
+ *       Dupa acest pas, contul nu mai poate fi accesat doar cu username,
+ *       ci numai cu email si parola.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *                 maxLength: 128
  *     responses:
  *       200:
- *         description: Utilizator existent, autentificat
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 message:
- *                   type: string
- *                 user:
- *                   $ref: '#/components/schemas/User'
- *                 token:
- *                   type: string
- *       201:
- *         description: Utilizator nou creat si autentificat
+ *         description: Email si parola salvate
  *       400:
- *         description: Lipseste numele de utilizator
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *         description: Date invalide
+ *       401:
+ *         description: Token lipsa sau invalid
+ *       409:
+ *         description: Contul are deja parola sau emailul este folosit
  */
 
 /**

@@ -12,10 +12,40 @@ const User = sequelize.define('User', {
         type: DataTypes.STRING,
         allowNull: false,
         unique: true
+    },
+
+    // Optional: conturile create doar cu username nu au email si parola
+    email: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        unique: true,
+        validate: {
+            isEmail: true
+        }
+    },
+
+    passwordHash: {
+        type: DataTypes.STRING,
+        allowNull: true
     }
 }, {
     tableName: 'Users',
-    timestamps: true
+    timestamps: true,
+
+    // Hash-ul parolei nu este citit decat cand il cerem explicit
+    defaultScope: {
+        attributes: {
+            exclude: ['passwordHash']
+        }
+    },
+
+    scopes: {
+        withPassword: {
+            attributes: {
+                include: ['passwordHash']
+            }
+        }
+    }
 });
 
 module.exports = User;
