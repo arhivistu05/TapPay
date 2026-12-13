@@ -1,5 +1,121 @@
 # TapPay
-TapPay este o aplicație web în care un utilizator creează o cerere de plată în RON și o distribuie prin link sau cod QR. Ceilalți o acceptă sau o refuză, iar răspunsurile apar în timp real. Folosește React și Vite pentru interfață, Node.js, Express și Socket.IO pentru server și SQLite pentru date. Nu procesează bani reali.
+
+TapPay este o aplicație web pentru cereri de plată între prieteni, după modelul Tikkie. Creezi o cerere (sumă și motiv) și primești un cod QR. Prietenii care scanează codul o acceptă sau o refuză, iar tu ești anunțat imediat. Aplicația nu procesează bani reali.
+
+## Funcționalități
+
+**Cerințele proiectului**
+
+- **Cerere de plată** cu identificator UUID, sumă, motiv, data creării, autor, lista celor care au acceptat sau refuzat și total.
+- **Cod QR** generat de API, care duce direct la pagina de răspuns pentru cererea respectivă (`/pay/:id`).
+- **Interfața de creare:** sumă, motiv, buton de trimitere și imaginea codului QR.
+- **Interfața creatorului:** detaliile cererii, lista răspunsurilor cu status și totalul (suma × numărul de acceptări).
+- **Interfața destinatarului:** detaliile cererii (sumă, motiv, cine a creat-o) și butoanele Accept / Decline.
+- **Notificare push** către creator la fiecare răspuns (biblioteca `web-push`), plus notificări în timp real în aplicație (Socket.IO).
+
+**În plus**
+
+- Cererea ajunge doar la cine scanează codul QR sau deschide linkul.
+- Autentificare cu email și parolă (sau doar cu username, pentru conturi rapide), resetarea parolei prin email, protejarea ulterioară a unui cont creat doar cu username.
+- Clopoțel cu istoricul notificărilor și notificări de sistem pe telefon și calculator, chiar cu aplicația închisă.
+- Acces de oriunde, inclusiv de pe telefon, printr-un tunel Cloudflare gratuit.
+- Securitate: parole salvate doar ca hash (scrypt), limitarea încercărilor repetate, delogarea sesiunilor vechi după resetarea parolei.
+- Documentație API interactivă (Swagger) și 132 de teste automate.
+
+## Tehnologii
+
+| Parte | Tehnologii |
+|---|---|
+| Frontend | React 19, Vite, React Router, Axios, Socket.IO Client, Service Worker (Web Push) |
+| Backend (API) | Node.js, Express 5, Socket.IO, JWT, QRCode, web-push, Nodemailer |
+| Bază de date | SQLite, prin Sequelize |
+| Teste și calitate | Jest, Supertest, ESLint |
+| Acces global | Cloudflare Tunnel (`cloudflared`) |
+
+## Structura proiectului
+
+```
+backend/
+  config/         baza de date și migrările automate
+  controllers/    logica API (cereri, autentificare, resetare parolă, notificări)
+  middleware/     verificarea sesiunii, răspunsuri de eroare
+  models/         User, PaymentRequest, PaymentResponse, Notification,
+                  PushSubscription, PasswordResetToken
+  routes/         rutele API și pagina de resetare a parolei
+  utils/          parole, email, push, limitarea încercărilor
+  docs/           documentația Swagger
+  tests/          testele automate
+  server.js       pornirea serverului și Socket.IO
+frontend/
+  src/pages/          paginile aplicației
+  src/notifications/  notificări (toast, clopoțel, push)
+  src/components/     componente comune
+  public/sw.js        service worker-ul pentru notificările push
+start-global.bat      pornire cu acces de oriunde (Cloudflare Tunnel)
+```
+
+## Pornire locală
+
+Ai nevoie de [Node.js](https://nodejs.org) (versiunea LTS) și Git.
+
+**Backend** (într-un terminal):
+
+```bash
+cd backend
+npm install
+npm start
+```
+
+API-ul pornește la `http://localhost:3000`. Setările sunt în `backend/.env` (model: `backend/.env.example`).
+
+**Frontend** (în alt terminal):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Aplicația se deschide la `http://localhost:5173`. Frontendul trimite cererile către backend prin serverul Vite, deci nu e nevoie de altă configurare.
+
+Pe Windows, dacă PowerShell blochează comanda `npm`, folosește `npm.cmd` (de exemplu `npm.cmd start`).
+
+## Configurare (`backend/.env`)
+
+| Variabilă | Rol |
+|---|---|
+| `PORT` | Portul API-ului (implicit 3000) |
+| `JWT_SECRET` | Cheia care semnează sesiunile. Trebuie să fie lungă și secretă (`start-global.bat` generează una automat) |
+| `FRONTEND_URL` | Adresa frontendului, folosită în codurile QR |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Trimiterea emailurilor de resetare. Fără ele, linkul apare în consola serverului |
+| `RESET_PASSWORD_URL` | Opțional: pagina la care duce linkul din email |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Opțional: cheile pentru notificările push. Altfel se generează automat |
+
+## Teste și calitate
+
+```bash
+cd backend
+npm test          # 132 de teste automate (API, autentificare, notificări, push, securitate)
+
+cd frontend
+npm run lint      # verificarea codului cu ESLint
+npm run build     # construcția de producție
+```
+
+## Documentația API
+
+Cu backendul pornit, documentația interactivă e la `http://localhost:3000/api-docs`. Acolo poți testa direct fiecare rută, iar detaliile sunt în `backend/README.md`.
+
+| Rută | Descriere |
+|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login` | Cont nou, logare (email + parolă sau doar username) |
+| `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` | Resetarea parolei prin email |
+| `POST /api/requests` | Cerere nouă: întoarce linkul și codul QR |
+| `GET /api/requests/:id` | Detaliile unei cereri |
+| `POST /api/requests/:id/join` | Deschiderea cererii prin QR sau link |
+| `POST /api/requests/:id/respond` | Acceptare sau refuz |
+| `GET /api/requests/me`, `GET /api/requests/incoming` | Cererile mele și cererile primite |
+| `GET /api/notifications`, `POST /api/push/subscribe` | Notificări și abonare la push |
 
 ## Acces de oriunde, inclusiv de pe telefon (Cloudflare Tunnel)
 

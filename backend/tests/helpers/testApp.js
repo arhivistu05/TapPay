@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const authRoutes = require('../../routes/authRoutes');
 const paymentRoutes = require('../../routes/paymentRoutes');
 const { notificationRouter, pushRouter } = require('../../routes/notificationRoutes');
+const { apiNotFound, errorHandler } = require('../../middleware/errorHandlers');
 
 function createFakeIo() {
     const emitted = [];
@@ -43,11 +44,14 @@ function createTestApp() {
     const io = createFakeIo();
 
     app.set('io', io);
+    app.disable('x-powered-by');
     app.use(express.json());
     app.use('/api/auth', authRoutes);
     app.use('/api/requests', paymentRoutes);
     app.use('/api/notifications', notificationRouter);
     app.use('/api/push', pushRouter);
+    app.use('/api', apiNotFound);
+    app.use(errorHandler);
 
     return { app, io };
 }
