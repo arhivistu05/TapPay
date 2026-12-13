@@ -7,10 +7,14 @@ const {
 const QRCode = require('qrcode');
 const { formatAmount, notifySafely } = require('../utils/notify');
 
+// Limite pentru o cerere de plata
+const MAX_AMOUNT = 100000000; // in bani: 1.000.000,00 RON
+const MAX_REASON_LENGTH = 200;
+
 // Crearea unei cereri de plata
 const createRequest = async (req, res) => {
     try {
-        const { amount, reason } = req.body;
+        const { amount, reason } = req.body || {};
         const requesterId = req.user.id;
 
         if (
@@ -21,6 +25,18 @@ const createRequest = async (req, res) => {
         ) {
             return res.status(400).json({
                 message: 'Invalid payment request data'
+            });
+        }
+
+        if (amount > MAX_AMOUNT) {
+            return res.status(400).json({
+                message: 'The amount can be at most 1,000,000.00 RON'
+            });
+        }
+
+        if (reason.trim().length > MAX_REASON_LENGTH) {
+            return res.status(400).json({
+                message: `The reason can have at most ${MAX_REASON_LENGTH} characters`
             });
         }
 

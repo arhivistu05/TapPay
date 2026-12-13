@@ -61,6 +61,7 @@ function CreateRequest() {
                                 id="amount"
                                 type="number"
                                 min="0.01"
+                                max="1000000"
                                 step="0.01"
                                 placeholder="25.00"
                                 value={amount}
@@ -75,6 +76,7 @@ function CreateRequest() {
                                 type="text"
                                 value={reason}
                                 placeholder="Cinema, Restaurant..."
+                                maxLength={200}
                                 onChange={(e) => setReason(e.target.value)}
                                 required
                             />

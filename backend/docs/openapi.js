@@ -357,10 +357,12 @@
  *               amount:
  *                 type: integer
  *                 minimum: 1
- *                 description: Suma in bani (1 RON = 100)
+ *                 maximum: 100000000
+ *                 description: Suma in bani (1 RON = 100), maximum 1.000.000,00 RON
  *                 example: 2500
  *               reason:
  *                 type: string
+ *                 maxLength: 200
  *                 example: Cinema
  *     responses:
  *       201:

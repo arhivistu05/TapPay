@@ -46,6 +46,7 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 - migrarea bazei de date vechi
 - resetarea parolei: emailul, linkul unic cu expirare, pagina de resetare, delogarea sesiunilor vechi
 - limitarea încercărilor repetate pe rutele de autentificare
+- răspunsurile de eroare (JSON invalid, rute inexistente) și limitele unei cereri
 - notificările: salvarea, livrarea live, Web Push, abonamentele și curățarea celor expirate
 - crearea cererilor (UUID, link, cod QR, validări) și faptul că nu ajung la nimeni automat
 - deschiderea cererii prin QR sau link
@@ -73,7 +74,7 @@ Testele folosesc o bază de date SQLite în memorie, deci nu modifică `database
 | POST | `/api/push/subscribe` | Salvează abonamentul push al browserului curent |
 | POST | `/api/push/unsubscribe` | Șterge abonamentul push (de exemplu la delogare) |
 | POST | `/api/push/test` | Trimite o notificare de probă pe toate dispozitivele contului |
-| POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100), `reason`. Nu se trimite nimănui automat |
+| POST | `/api/requests` | Creare cerere: `amount` în bani (1 RON = 100, maximum 1.000.000 RON), `reason` (maximum 200 de caractere). Nu se trimite nimănui automat |
 | GET | `/api/requests/me` | Cererile create de mine |
 | GET | `/api/requests/incoming` | Cererile primite |
 | GET | `/api/requests/:id` | Detaliile unei cereri |

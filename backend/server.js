@@ -13,6 +13,7 @@ const setupSwagger = require('./docs/swagger');
 const runMigrations = require('./config/migrations');
 const resetPasswordPage = require('./routes/resetPasswordPage');
 const { verifySessionToken } = require('./utils/session');
+const { apiNotFound, errorHandler } = require('./middleware/errorHandlers');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,6 +34,9 @@ app.use(cors({
     origin: FRONTEND_URL
 }));
 
+// Nu dezvaluim tehnologia serverului
+app.disable('x-powered-by');
+
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
@@ -48,6 +52,10 @@ app.get('/', (req, res) => {
         message: 'TapPay API is running!'
     });
 });
+
+// Raspunsuri JSON pentru rute inexistente si erori (fara detalii interne)
+app.use('/api', apiNotFound);
+app.use(errorHandler);
 
 io.use(async (socket, next) => {
     try {
