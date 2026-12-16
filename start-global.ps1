@@ -113,7 +113,8 @@ function Get-TunnelUrl($info) {
     $pattern = if ($info.Provider -eq 'cloudflare') {
         'https://[a-z0-9-]+\.trycloudflare\.com'
     } else {
-        'https://[a-z0-9-]+\.lhr\.life'
+        # de exemplu https://97571bf89b8c44.app.lhr.life
+        'https://[a-z0-9-]+(\.[a-z0-9-]+)*\.lhr\.life'
     }
     $url = $null
     foreach ($file in $info.Logs) {
