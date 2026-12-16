@@ -18,6 +18,7 @@ const {
     validatePassword
 } = require('../utils/authValidation');
 const mailer = require('../utils/mailer');
+const { getPublicUrl } = require('../utils/publicUrl');
 
 const RESET_TOKEN_TTL_MINUTES = 60;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -36,7 +37,13 @@ function hashToken(token) {
 }
 
 function buildResetUrl(token) {
+    // Cu start-global.ps1, linkul foloseste adresa publica a tunelului din
+    // momentul trimiterii emailului (pagina /reset-password trece prin Vite)
+    const publicBase = process.env.PUBLIC_URL_FILE ?
+        `${getPublicUrl()}/reset-password` : null;
+
     const base = process.env.RESET_PASSWORD_URL ||
+        publicBase ||
         `http://localhost:${process.env.PORT || 3000}/reset-password`;
 
     const url = new URL(base);

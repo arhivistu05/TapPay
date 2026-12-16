@@ -2,7 +2,11 @@
 # ca aplicatia sa fie accesibila de oriunde (de exemplu de pe telefon).
 #
 # Rulare: dublu-clic pe start-global.bat
-# Oprire: Enter in aceasta fereastra (sau inchiderea ei)
+# Oprire: Enter in aceasta fereastra
+#
+# Cat timp fereastra este deschisa, scriptul verifica tunelul. Daca tunelul
+# cade, il reporneste, iar serverul foloseste imediat noua adresa in codurile
+# QR (o citeste din tools/tappay-url.txt).
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -14,6 +18,8 @@ $tools = Join-Path $root 'tools'
 $tunnelLog = Join-Path $tools 'cloudflared.log'
 $urlFile = Join-Path $tools 'tappay-url.txt'
 $secretFile = Join-Path $tools 'jwt-secret.txt'
+# Pagina locala de stare a tunelului: /ready raspunde 200 cat timp tunelul e conectat
+$tunnelMetrics = '127.0.0.1:47321'
 $cloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 
 $env:Path = "$env:ProgramFiles\nodejs;$env:Path"
@@ -33,6 +39,17 @@ function Stop-NodeOnPort($port) {
     }
 }
 
+function Stop-OldTunnels {
+    # Un cloudflared ramas de la o pornire anterioara (de exemplu dupa ce
+    # fereastra a fost inchisa cu X) ar tine o adresa veche
+    Get-Process -Name cloudflared -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -eq $cloudflared
+    } | ForEach-Object {
+        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+        Write-Host "   Am oprit un tunel vechi (PID $($_.Id))"
+    }
+}
+
 function Wait-Url($url, $seconds) {
     for ($i = 0; $i -lt $seconds; $i++) {
         try {
@@ -45,7 +62,71 @@ function Wait-Url($url, $seconds) {
     return $false
 }
 
+function Test-Url($url) {
+    try {
+        Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Tunelul e conectat la Cloudflare? (nu depinde de DNS-ul calculatorului)
+function Test-Tunnel {
+    try {
+        $response = Invoke-WebRequest -Uri "http://$tunnelMetrics/ready" -UseBasicParsing -TimeoutSec 5
+        return $response.StatusCode -eq 200
+    } catch {
+        return $false
+    }
+}
+
+# Porneste cloudflared si asteapta adresa publica (https://....trycloudflare.com)
+function Start-Tunnel {
+    if (Test-Path $tunnelLog) { Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue }
+    $process = Start-Process -FilePath $cloudflared `
+        -ArgumentList 'tunnel', '--no-autoupdate', '--metrics', $tunnelMetrics, '--url', 'http://localhost:5173' `
+        -RedirectStandardError $tunnelLog `
+        -RedirectStandardOutput "$tunnelLog.out" `
+        -NoNewWindow -PassThru
+
+    $url = $null
+    for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+        Start-Sleep -Seconds 1
+        if ($process.HasExited) { break }
+        if (Test-Path $tunnelLog) {
+            $match = Select-String -Path $tunnelLog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' |
+                Select-Object -First 1
+            if ($match) { $url = $match.Matches[0].Value }
+        }
+    }
+    if (-not $url) {
+        if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        throw "Tunelul nu a pornit. Detalii in $tunnelLog"
+    }
+
+    # Serverul citeste adresa din acest fisier la fiecare cod QR
+    Set-Content -Path $urlFile -Value $url -Encoding ascii
+    return @{ Process = $process; Url = $url }
+}
+
+function Show-Address($url) {
+    Write-Host ''
+    Write-Host '=============================================================' -ForegroundColor Green
+    Write-Host " TapPay este online la: $url" -ForegroundColor Green
+    Write-Host '=============================================================' -ForegroundColor Green
+    Write-Host ' Scaneaza codul de mai jos cu telefonul ca sa deschizi aplicatia.'
+    Write-Host ' Codurile QR ale cererilor folosesc mereu adresa de mai sus.'
+    Write-Host ' Adresa se schimba la fiecare pornire (si daca tunelul este repornit).'
+
+    Push-Location $backend
+    $qrScript = "require('qrcode').toString(process.argv[1], { type: 'terminal', small: true }, (e, s) => console.log(e ? '' : s))"
+    & node -e $qrScript $url
+    Pop-Location
+}
+
 $started = @()
+$tunnel = $null
 
 try {
     Write-Host 'TapPay - pornire cu acces global (Cloudflare Tunnel)' -ForegroundColor Green
@@ -66,10 +147,11 @@ try {
     }
     Write-Host "   $cloudflared"
 
-    # 2. Opresc serverele pornite anterior
+    # 2. Opresc serverele si tunelurile pornite anterior
     Write-Step 'Opresc eventualele servere TapPay deja pornite'
     Stop-NodeOnPort 3000
     Stop-NodeOnPort 5173
+    Stop-OldTunnels
 
     # 3. Dependentele frontendului (doar daca lipsesc)
     if (-not (Test-Path (Join-Path $frontend 'node_modules'))) {
@@ -81,26 +163,10 @@ try {
 
     # 4. Tunelul Cloudflare catre frontend (http://localhost:5173)
     Write-Step 'Pornesc tunelul Cloudflare'
-    if (Test-Path $tunnelLog) { Remove-Item $tunnelLog -Force }
-    $tunnel = Start-Process -FilePath $cloudflared `
-        -ArgumentList 'tunnel', '--no-autoupdate', '--url', 'http://localhost:5173' `
-        -RedirectStandardError $tunnelLog `
-        -RedirectStandardOutput "$tunnelLog.out" `
-        -NoNewWindow -PassThru
-    $started += $tunnel
-
-    $publicUrl = $null
-    for ($i = 0; $i -lt 60 -and -not $publicUrl; $i++) {
-        Start-Sleep -Seconds 1
-        if (Test-Path $tunnelLog) {
-            $match = Select-String -Path $tunnelLog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' |
-                Select-Object -First 1
-            if ($match) { $publicUrl = $match.Matches[0].Value }
-        }
-    }
-    if (-not $publicUrl) { throw "Tunelul nu a pornit. Detalii in $tunnelLog" }
+    $tunnelInfo = Start-Tunnel
+    $tunnel = $tunnelInfo.Process
+    $publicUrl = $tunnelInfo.Url
     Write-Host "   Adresa publica: $publicUrl"
-    Set-Content -Path $urlFile -Value $publicUrl -Encoding ascii
 
     # 5. Cheia secreta pentru tokenuri: aleatoare, pastrata doar pe acest calculator
     #    (cea din backend/.env este publica in GitHub, deci nu e sigura pe internet)
@@ -112,12 +178,13 @@ try {
     }
     $jwtSecret = (Get-Content $secretFile -Raw).Trim()
 
-    # 6. Backendul: codurile QR si linkurile din email folosesc adresa publica
+    # 6. Backendul: codurile QR si linkurile din email folosesc adresa publica,
+    #    citita din tools/tappay-url.txt (se actualizeaza daca tunelul e repornit)
     Write-Step 'Pornesc backendul (port 3000)'
     $backendCommand = "`$host.UI.RawUI.WindowTitle = 'TapPay backend'; " +
         "`$env:JWT_SECRET = '$jwtSecret'; " +
         "`$env:FRONTEND_URL = '$publicUrl'; " +
-        "`$env:RESET_PASSWORD_URL = '$publicUrl/reset-password'; " +
+        "`$env:PUBLIC_URL_FILE = '$urlFile'; " +
         "Set-Location '$backend'; npm.cmd start"
     $started += Start-Process powershell -PassThru `
         -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $backendCommand
@@ -136,26 +203,57 @@ try {
     if (Wait-Url $publicUrl 60) {
         Write-Host '   Aplicatia raspunde prin Cloudflare.'
     } else {
-        Write-Host '   Adresa publica nu raspunde inca; mai incearca in cateva secunde.' -ForegroundColor Yellow
+        Write-Host '   Adresa publica nu raspunde inca; o verific in continuare.' -ForegroundColor Yellow
     }
 
-    Write-Host ''
-    Write-Host '=============================================================' -ForegroundColor Green
-    Write-Host " TapPay este online la: $publicUrl" -ForegroundColor Green
-    Write-Host '=============================================================' -ForegroundColor Green
-    Write-Host ' Scaneaza codul de mai jos cu telefonul ca sa deschizi aplicatia.'
-    Write-Host ' Codurile QR ale cererilor si linkurile din email folosesc aceasta adresa.'
-    Write-Host ' Adresa se schimba la fiecare pornire.'
-
-    Push-Location $backend
-    $qrScript = "require('qrcode').toString(process.argv[1], { type: 'terminal', small: true }, (e, s) => console.log(e ? '' : s))"
-    & node -e $qrScript $publicUrl
-    Pop-Location
-
+    Show-Address $publicUrl
     Start-Process $publicUrl
 
+    # 9. Supraveghez tunelul pana la Enter: daca nu mai este conectat de 3 ori
+    #    la rand (sau cloudflared s-a oprit), pornesc un tunel nou
     Write-Host ''
-    Read-Host ' Apasa Enter ca sa opresti TapPay'
+    Write-Host ' Lasa fereastra deschisa (o poti minimiza). Apasa Enter ca sa opresti TapPay.' -ForegroundColor Yellow
+    $failures = 0
+    $nextCheck = (Get-Date).AddSeconds(30)
+    while ($true) {
+        if ([Console]::KeyAvailable) {
+            $key = [Console]::ReadKey($true)
+            if ($key.Key -eq 'Enter') { break }
+        }
+
+        if ((Get-Date) -ge $nextCheck) {
+            if ($tunnel.HasExited) {
+                $failures = 3
+            } elseif (Test-Tunnel) {
+                $failures = 0
+            } else {
+                $failures++
+                Write-Host "   [$(Get-Date -Format HH:mm:ss)] Tunelul nu este conectat ($failures/3)" -ForegroundColor Yellow
+            }
+
+            if ($failures -ge 3) {
+                if (-not (Test-Url 'http://localhost:5173/')) {
+                    Write-Host '   Frontendul nu raspunde. Vezi fereastra TapPay frontend.' -ForegroundColor Red
+                } else {
+                    Write-Step "[$(Get-Date -Format HH:mm:ss)] Tunelul a cazut, il repornesc"
+                    if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
+                    try {
+                        $tunnelInfo = Start-Tunnel
+                        $tunnel = $tunnelInfo.Process
+                        $publicUrl = $tunnelInfo.Url
+                        Wait-Url $publicUrl 60 | Out-Null
+                        Show-Address $publicUrl
+                        Write-Host ' Codurile QR (si cele ale cererilor vechi) folosesc acum noua adresa.' -ForegroundColor Green
+                    } catch {
+                        Write-Host "   $($_.Exception.Message). Reincerc in 30 de secunde." -ForegroundColor Red
+                    }
+                }
+                $failures = 0
+            }
+            $nextCheck = (Get-Date).AddSeconds(30)
+        }
+        Start-Sleep -Milliseconds 250
+    }
 }
 catch {
     Write-Host ''
@@ -169,6 +267,11 @@ finally {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }
     }
+    if ($tunnel -and -not $tunnel.HasExited) {
+        Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue
+    }
     Stop-NodeOnPort 3000
     Stop-NodeOnPort 5173
+    # Adresa tunelului nu mai este valabila dupa oprire
+    if (Test-Path $urlFile) { Remove-Item $urlFile -Force -ErrorAction SilentlyContinue }
 }

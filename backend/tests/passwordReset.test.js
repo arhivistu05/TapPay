@@ -147,6 +147,31 @@ describe('POST /api/auth/forgot-password', () => {
     });
 });
 
+describe('linkul de resetare cu tunel Cloudflare', () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+
+    test('foloseste adresa publica actuala din PUBLIC_URL_FILE', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tappay-reset-'));
+        const file = path.join(dir, 'tappay-url.txt');
+        fs.writeFileSync(file, 'https://tunel-nou.trycloudflare.com\r\n');
+        process.env.PUBLIC_URL_FILE = file;
+
+        try {
+            await forgot(ANA.email);
+            const { resetUrl } = mailer.sendPasswordResetEmail.mock.calls[0][0];
+
+            expect(resetUrl).toMatch(
+                /^https:\/\/tunel-nou\.trycloudflare\.com\/reset-password\?token=[a-f0-9]{64}$/
+            );
+        } finally {
+            delete process.env.PUBLIC_URL_FILE;
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
 describe('POST /api/auth/reset-password', () => {
     let token;
 

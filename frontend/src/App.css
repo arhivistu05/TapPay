@@ -954,6 +954,17 @@
   max-width: 260px;
 }
 
+.qr-warning {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+}
+
 /* ===== Auth (Email & Password / Register / Forgot Password) ===== */
 
 .auth-tabs {

@@ -5,6 +5,7 @@ const {
 } = require('../models');
 
 const QRCode = require('qrcode');
+const { getPublicUrl } = require('../utils/publicUrl');
 const { formatAmount, notifySafely } = require('../utils/notify');
 
 // Limite pentru o cerere de plata
@@ -48,8 +49,7 @@ const createRequest = async (req, res) => {
             });
         }
 
-        const frontendUrl = process.env.FRONTEND_URL ||
-            'http://localhost:5173';
+        const frontendUrl = getPublicUrl();
 
         // Cererea nu se trimite nimanui automat: o vad doar cei care
         // scaneaza codul QR sau deschid linkul (vezi joinRequest)
@@ -141,8 +141,7 @@ const getRequestById = async (req, res) => {
 
         const total = paymentRequest.amount * acceptedCount;
 
-        const frontendUrl = process.env.FRONTEND_URL ||
-            'http://localhost:5173';
+        const frontendUrl = getPublicUrl();
 
         const paymentUrl =
             `${frontendUrl}/pay/${paymentRequest.id}`;

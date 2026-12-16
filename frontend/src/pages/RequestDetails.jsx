@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import api from '../services/api';
 import { useSocketEvent } from '../notifications/NotificationsContext';
+import QrLinkWarning from '../components/QrLinkWarning';
 
 async function fetchRequestDetails(id) {
     try {
@@ -165,6 +166,8 @@ function RequestDetails() {
                             />
                             <p className="muted-text">Share your QR code</p>
                         </div>
+
+                        <QrLinkWarning url={request.paymentUrl} />
 
                         <input
                             className="url-input"

@@ -87,6 +87,7 @@ Pe Windows, dacă PowerShell blochează comanda `npm`, folosește `npm.cmd` (de 
 | `PORT` | Portul API-ului (implicit 3000) |
 | `JWT_SECRET` | Cheia care semnează sesiunile. Trebuie să fie lungă și secretă (`start-global.bat` generează una automat) |
 | `FRONTEND_URL` | Adresa frontendului, folosită în codurile QR |
+| `PUBLIC_URL_FILE` | Opțional: fișierul din care se citește adresa publică la fiecare cod QR (`start-global.bat` folosește `tools/tappay-url.txt`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Trimiterea emailurilor de resetare. Fără ele, linkul apare în consola serverului |
 | `RESET_PASSWORD_URL` | Opțional: pagina la care duce linkul din email |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Opțional: cheile pentru notificările push. Altfel se generează automat |
@@ -123,8 +124,9 @@ Dublu-clic pe `start-global.bat` din folderul principal (Windows). Scriptul:
 
 1. descarcă la prima rulare `cloudflared`, programul oficial Cloudflare, în folderul `tools/`;
 2. pornește un tunel Cloudflare gratuit, fără cont, și primește o adresă publică `https://....trycloudflare.com`;
-3. pornește backendul și frontendul, setând adresa publică pentru codurile QR și pentru linkurile de resetare din email;
-4. afișează adresa și un cod QR, pe care îl scanezi cu telefonul ca să deschizi aplicația.
+3. pornește backendul și frontendul; adresa publică, folosită în codurile QR și în linkurile de resetare din email, este scrisă în `tools/tappay-url.txt`, iar serverul o citește la fiecare cerere;
+4. afișează adresa și un cod QR, pe care îl scanezi cu telefonul ca să deschizi aplicația;
+5. verifică tunelul la fiecare 30 de secunde și, dacă a căzut, îl repornește și afișează noua adresă. Codurile QR, inclusiv cele ale cererilor create înainte, folosesc imediat adresa nouă.
 
 Cererile de plată create astfel au coduri QR care merg de pe orice telefon: prietenul scanează codul cu camera și ajunge direct la pagina de acceptare sau refuz.
 
@@ -132,8 +134,9 @@ Ca să oprești totul, apasă Enter în fereastra scriptului.
 
 De știut:
 
-- Aplicația e accesibilă doar cât timp scriptul rulează pe calculator.
-- Adresa publică se schimbă la fiecare pornire, deci codurile QR create la o pornire anterioară nu mai funcționează.
+- Aplicația e accesibilă doar cât timp fereastra scriptului este deschisă (o poți minimiza). Dacă o închizi cu X, tunelul se oprește.
+- Adresa publică se schimbă la fiecare pornire. Un cod QR deja scanat sau trimis cu adresa veche nu mai funcționează, dar pagina cererii din aplicație arată mereu codul QR cu adresa actuală.
+- Dacă aplicația e pornită fără `start-global.bat`, codurile QR duc la `localhost` și merg doar pe calculator; aplicația afișează atunci un avertisment sub cod.
 - La prima pornire, scriptul generează o cheie secretă aleatoare pentru autentificare (`tools/jwt-secret.txt`), pentru că cea din `backend/.env` este publică în GitHub. Cheia rămâne doar pe calculatorul tău.
 - Rutele de autentificare limitează încercările repetate (detalii în `backend/README.md`).
 - Frontendul trimite cererile către backend prin serverul Vite (`/api`, `/socket.io`, `/reset-password`; vezi `frontend/vite.config.js`), așa că aplicația folosește o singură adresă.

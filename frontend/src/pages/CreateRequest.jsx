@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import QrLinkWarning from '../components/QrLinkWarning';
 
 function CreateRequest() {
     const [amount, setAmount] = useState('');
@@ -111,6 +112,8 @@ function CreateRequest() {
                                     the link will see your request.
                                 </p>
                             </div>
+
+                            <QrLinkWarning url={result.paymentUrl} />
 
                             <input
                                 className="url-input"
