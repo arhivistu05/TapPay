@@ -16,6 +16,7 @@ $backend = Join-Path $root 'backend'
 $frontend = Join-Path $root 'frontend'
 $tools = Join-Path $root 'tools'
 $tunnelLog = Join-Path $tools 'cloudflared.log'
+$lhrLog = Join-Path $tools 'localhost-run.log'
 $urlFile = Join-Path $tools 'tappay-url.txt'
 $secretFile = Join-Path $tools 'jwt-secret.txt'
 # Pagina locala de stare a tunelului: /ready raspunde 200 cat timp tunelul e conectat
@@ -64,6 +65,13 @@ function Stop-OldTunnels {
         Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
         Write-Host "   Am oprit un tunel vechi (PID $($_.Id))"
     }
+    # ...la fel un tunel de rezerva localhost.run ramas deschis
+    Get-CimInstance Win32_Process -Filter "Name = 'ssh.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*80:localhost:5173*localhost.run*' } |
+        ForEach-Object {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            Write-Host "   Am oprit un tunel vechi localhost.run (PID $($_.ProcessId))"
+        }
 }
 
 function Wait-Url($url, $seconds) {
@@ -87,8 +95,11 @@ function Test-Url($url) {
     }
 }
 
-# Tunelul e conectat la Cloudflare? (nu depinde de DNS-ul calculatorului)
-function Test-Tunnel {
+# Tunelul e conectat? Cloudflare: pagina locala /ready (nu depinde de DNS-ul
+# calculatorului). localhost.run: conexiunea SSH este inca deschisa.
+function Test-Tunnel($info) {
+    if ($info.Process.HasExited) { return $false }
+    if ($info.Provider -ne 'cloudflare') { return $true }
     try {
         $response = Invoke-WebRequest -Uri "http://$tunnelMetrics/ready" -UseBasicParsing -TimeoutSec 5
         return $response.StatusCode -eq 200
@@ -97,33 +108,80 @@ function Test-Tunnel {
     }
 }
 
-# Porneste cloudflared si asteapta adresa publica (https://....trycloudflare.com)
-function Start-Tunnel {
-    if (Test-Path $tunnelLog) { Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue }
+# Ultima adresa publica scrisa de tunel in jurnalul lui
+function Get-TunnelUrl($info) {
+    $pattern = if ($info.Provider -eq 'cloudflare') {
+        'https://[a-z0-9-]+\.trycloudflare\.com'
+    } else {
+        'https://[a-z0-9-]+\.lhr\.life'
+    }
+    $url = $null
+    foreach ($file in $info.Logs) {
+        if (Test-Path $file) {
+            $found = Select-String -Path $file -Pattern $pattern -AllMatches -ErrorAction SilentlyContinue |
+                Select-Object -Last 1
+            if ($found) { $url = $found.Matches[-1].Value }
+        }
+    }
+    return $url
+}
+
+function Wait-TunnelUrl($info) {
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Seconds 1
+        if ($info.Process.HasExited) { break }
+        $url = Get-TunnelUrl $info
+        if ($url) { return $url }
+    }
+    if (-not $info.Process.HasExited) { Stop-Process -Id $info.Process.Id -Force -ErrorAction SilentlyContinue }
+    return $null
+}
+
+function Save-PublicUrl($url) {
+    # Serverul citeste adresa din acest fisier la fiecare cod QR
+    Set-Content -Path $urlFile -Value $url -Encoding ascii
+}
+
+# Tunel Cloudflare gratuit (https://....trycloudflare.com)
+function Start-CloudflareTunnel {
+    foreach ($file in @($tunnelLog, "$tunnelLog.out")) {
+        if (Test-Path $file) { Remove-Item $file -Force -ErrorAction SilentlyContinue }
+    }
     $process = Start-Process -FilePath $cloudflared `
         -ArgumentList 'tunnel', '--no-autoupdate', '--metrics', $tunnelMetrics, '--url', 'http://localhost:5173' `
         -RedirectStandardError $tunnelLog `
         -RedirectStandardOutput "$tunnelLog.out" `
         -NoNewWindow -PassThru
+    $info = @{ Provider = 'cloudflare'; Process = $process; Logs = @($tunnelLog); Url = $null }
+    $info.Url = Wait-TunnelUrl $info
+    return $info
+}
 
-    $url = $null
-    for ($i = 0; $i -lt 60 -and -not $url; $i++) {
-        Start-Sleep -Seconds 1
-        if ($process.HasExited) { break }
-        if (Test-Path $tunnelLog) {
-            $match = Select-String -Path $tunnelLog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' |
-                Select-Object -First 1
-            if ($match) { $url = $match.Matches[0].Value }
-        }
+# Rezerva: tunel gratuit localhost.run (https://....lhr.life), prin SSH-ul din Windows
+function Start-LhrTunnel {
+    $ssh = Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
+    if (-not (Test-Path $ssh)) {
+        $ssh = (Get-Command ssh -ErrorAction SilentlyContinue).Source
     }
-    if (-not $url) {
-        if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
-        throw "Tunelul nu a pornit. Detalii in $tunnelLog"
+    if (-not $ssh) {
+        Write-Host '   SSH lipseste din Windows; nu pot folosi rezerva localhost.run.' -ForegroundColor Yellow
+        return $null
     }
-
-    # Serverul citeste adresa din acest fisier la fiecare cod QR
-    Set-Content -Path $urlFile -Value $url -Encoding ascii
-    return @{ Process = $process; Url = $url }
+    foreach ($file in @($lhrLog, "$lhrLog.err")) {
+        if (Test-Path $file) { Remove-Item $file -Force -ErrorAction SilentlyContinue }
+    }
+    $knownHosts = Join-Path $tools 'localhost-run-known-hosts'
+    $process = Start-Process -FilePath $ssh `
+        -ArgumentList '-T', '-n', '-o', 'StrictHostKeyChecking=accept-new', '-o', "UserKnownHostsFile=`"$knownHosts`"",
+            '-o', 'PubkeyAuthentication=no',
+            '-o', 'ServerAliveInterval=30', '-o', 'ExitOnForwardFailure=yes',
+            '-R', '80:localhost:5173', 'nokey@localhost.run' `
+        -RedirectStandardOutput $lhrLog `
+        -RedirectStandardError "$lhrLog.err" `
+        -NoNewWindow -PassThru
+    $info = @{ Provider = 'localhost.run'; Process = $process; Logs = @($lhrLog, "$lhrLog.err"); Url = $null }
+    $info.Url = Wait-TunnelUrl $info
+    return $info
 }
 
 # Exista adresa in DNS-ul public? Intreb direct serverul DNS Cloudflare (1.1.1.1),
@@ -140,28 +198,61 @@ function Get-DnsStatus($url) {
     }
 }
 
-# Uneori Cloudflare creeaza tunelul, dar nu publica adresa in DNS: pe telefon
-# apare "site inexistent". In acest caz cer alt tunel (alta adresa).
-function Start-WorkingTunnel {
-    $maxAttempts = 5
-    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-        $info = Start-Tunnel
-        Write-Host "   Adresa primita: $($info.Url) - astept sa apara in DNS..."
-        $status = -1
-        for ($i = 0; $i -lt 24; $i++) {
-            $status = Get-DnsStatus $info.Url
-            if ($status -ne 3) { break }
-            Start-Sleep -Seconds 5
-        }
-        if ($status -eq 0) { Write-Host '   Adresa este publica.'; return $info }
+# Asteapta pana la un minut ca adresa sa apara in DNS: $true daca a aparut
+# (sau daca DNS-ul public nu poate fi verificat), $false daca nu exista
+function Wait-PublicDns($url) {
+    for ($i = 0; $i -lt 12; $i++) {
+        $status = Get-DnsStatus $url
+        if ($status -eq 0) { return $true }
         if ($status -eq -1) {
             Write-Host '   Nu pot verifica DNS-ul public; continui cu aceasta adresa.' -ForegroundColor Yellow
+            return $true
+        }
+        Start-Sleep -Seconds 5
+    }
+    return $false
+}
+
+function Stop-TunnelProcess($info) {
+    if ($info -and $info.Process -and -not $info.Process.HasExited) {
+        Stop-Process -Id $info.Process.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Uneori Cloudflare creeaza tunelul, dar nu publica adresa in DNS: pe telefon
+# apare "site inexistent". Incerc de 2 ori Cloudflare, apoi rezerva localhost.run.
+function Start-WorkingTunnel {
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        $info = Start-CloudflareTunnel
+        if (-not $info.Url) {
+            Write-Host "   Tunelul Cloudflare nu a pornit (incercarea $attempt/2). Detalii in $tunnelLog" -ForegroundColor Yellow
+            continue
+        }
+        Write-Host "   Cloudflare: $($info.Url) - astept sa apara in DNS..."
+        if (Wait-PublicDns $info.Url) {
+            Write-Host '   Adresa este publica.'
+            Save-PublicUrl $info.Url
             return $info
         }
-        Write-Host "   Cloudflare nu a publicat adresa in 2 minute (incercarea $attempt/$maxAttempts). Cer alta adresa..." -ForegroundColor Yellow
-        if (-not $info.Process.HasExited) { Stop-Process -Id $info.Process.Id -Force -ErrorAction SilentlyContinue }
+        Write-Host "   Cloudflare nu a publicat adresa intr-un minut (incercarea $attempt/2)." -ForegroundColor Yellow
+        Stop-TunnelProcess $info
     }
-    throw 'Cloudflare nu a publicat nicio adresa dupa 5 incercari. Serviciul gratuit trycloudflare.com pare sa aiba probleme; incearca mai tarziu.'
+
+    Write-Host '   Folosesc rezerva gratuita localhost.run...' -ForegroundColor Yellow
+    $info = Start-LhrTunnel
+    if ($info -and $info.Url) {
+        Write-Host "   localhost.run: $($info.Url) - astept sa apara in DNS..."
+        if (Wait-PublicDns $info.Url) {
+            Write-Host '   Adresa este publica.'
+            Save-PublicUrl $info.Url
+            return $info
+        }
+        Stop-TunnelProcess $info
+    } elseif ($info) {
+        Write-Host "   localhost.run nu a raspuns. Detalii in $lhrLog" -ForegroundColor Yellow
+    }
+
+    throw 'Nu am obtinut nicio adresa publica (nici Cloudflare, nici localhost.run). Verifica internetul si incearca mai tarziu.'
 }
 
 function Show-Address($url) {
@@ -180,10 +271,10 @@ function Show-Address($url) {
 }
 
 $started = @()
-$tunnel = $null
+$tunnelInfo = $null
 
 try {
-    Write-Host 'TapPay - pornire cu acces global (Cloudflare Tunnel)' -ForegroundColor Green
+    Write-Host 'TapPay - pornire cu acces global (tunel Cloudflare sau localhost.run)' -ForegroundColor Green
 
     # 1. cloudflared
     Write-Step 'Verific cloudflared'
@@ -215,10 +306,10 @@ try {
         Pop-Location
     }
 
-    # 4. Tunelul Cloudflare catre frontend (http://localhost:5173)
-    Write-Step 'Pornesc tunelul Cloudflare'
+    # 4. Tunelul catre frontend (http://localhost:5173): Cloudflare sau, daca
+    #    nu merge, rezerva localhost.run
+    Write-Step 'Pornesc tunelul (Cloudflare, cu rezerva localhost.run)'
     $tunnelInfo = Start-WorkingTunnel
-    $tunnel = $tunnelInfo.Process
     $publicUrl = $tunnelInfo.Url
     Write-Host "   Adresa publica: $publicUrl"
 
@@ -255,7 +346,7 @@ try {
     # 8. Verific adresa publica
     Write-Step 'Verific adresa publica'
     if (Wait-Url $publicUrl 60) {
-        Write-Host '   Aplicatia raspunde prin Cloudflare.'
+        Write-Host "   Aplicatia raspunde prin $($tunnelInfo.Provider)."
     } else {
         Write-Host '   Adresa publica nu raspunde inca; o verific in continuare.' -ForegroundColor Yellow
     }
@@ -264,7 +355,7 @@ try {
     Start-Process $publicUrl
 
     # 9. Supraveghez tunelul pana la Enter: daca nu mai este conectat de 3 ori
-    #    la rand (sau cloudflared s-a oprit), pornesc un tunel nou
+    #    la rand (sau programul tunelului s-a oprit), pornesc un tunel nou
     Write-Host ''
     Write-Host ' Lasa fereastra deschisa (o poti minimiza). Apasa Enter ca sa opresti TapPay.' -ForegroundColor Yellow
     $failures = 0
@@ -276,9 +367,19 @@ try {
         }
 
         if ((Get-Date) -ge $nextCheck) {
-            if ($tunnel.HasExited) {
+            # localhost.run poate schimba adresa din cand in cand: o preiau
+            $latestUrl = Get-TunnelUrl $tunnelInfo
+            if ($latestUrl -and $latestUrl -ne $publicUrl) {
+                $publicUrl = $latestUrl
+                $tunnelInfo.Url = $latestUrl
+                Save-PublicUrl $publicUrl
+                Write-Step "[$(Get-Date -Format HH:mm:ss)] Tunelul a primit o adresa noua"
+                Show-Address $publicUrl
+            }
+
+            if ($tunnelInfo.Process.HasExited) {
                 $failures = 3
-            } elseif (-not (Test-Tunnel)) {
+            } elseif (-not (Test-Tunnel $tunnelInfo)) {
                 $failures++
                 Write-Host "   [$(Get-Date -Format HH:mm:ss)] Tunelul nu este conectat ($failures/3)" -ForegroundColor Yellow
             } elseif ((Get-DnsStatus $publicUrl) -eq 3) {
@@ -293,10 +394,9 @@ try {
                     Write-Host '   Frontendul nu raspunde. Vezi fereastra TapPay frontend.' -ForegroundColor Red
                 } else {
                     Write-Step "[$(Get-Date -Format HH:mm:ss)] Tunelul a cazut, il repornesc"
-                    if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
+                    Stop-TunnelProcess $tunnelInfo
                     try {
                         $tunnelInfo = Start-WorkingTunnel
-                        $tunnel = $tunnelInfo.Process
                         $publicUrl = $tunnelInfo.Url
                         Wait-Url $publicUrl 60 | Out-Null
                         Show-Address $publicUrl
@@ -324,9 +424,7 @@ finally {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }
     }
-    if ($tunnel -and -not $tunnel.HasExited) {
-        Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue
-    }
+    Stop-TunnelProcess $tunnelInfo
     Stop-NodeOnPort 3000
     Stop-NodeOnPort 5173
     # Adresa tunelului nu mai este valabila dupa oprire

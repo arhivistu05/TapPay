@@ -123,10 +123,10 @@ Cu backendul pornit, documentația interactivă e la `http://localhost:3000/api-
 Dublu-clic pe `start-global.bat` din folderul principal (Windows). Scriptul:
 
 1. descarcă la prima rulare `cloudflared`, programul oficial Cloudflare, în folderul `tools/`;
-2. pornește un tunel Cloudflare gratuit, fără cont, și primește o adresă publică `https://....trycloudflare.com`;
+2. pornește un tunel Cloudflare gratuit, fără cont, și primește o adresă publică `https://....trycloudflare.com`. Dacă Cloudflare nu publică adresa în DNS (se întâmplă uneori la tunelurile gratuite), încearcă încă o dată, apoi folosește rezerva gratuită [localhost.run](https://localhost.run), prin SSH-ul inclus în Windows, cu o adresă `https://....lhr.life`;
 3. pornește backendul și frontendul; adresa publică, folosită în codurile QR și în linkurile de resetare din email, este scrisă în `tools/tappay-url.txt`, iar serverul o citește la fiecare cerere;
 4. afișează adresa și un cod QR, pe care îl scanezi cu telefonul ca să deschizi aplicația;
-5. verifică tunelul la fiecare 30 de secunde și, dacă a căzut sau dacă Cloudflare nu a publicat adresa în DNS (se întâmplă uneori la tunelurile gratuite), cere un tunel nou și afișează noua adresă. Codurile QR, inclusiv cele ale cererilor create înainte, folosesc imediat adresa nouă.
+5. verifică tunelul la fiecare 30 de secunde și, dacă a căzut sau adresa nu mai există în DNS, pornește un tunel nou și afișează noua adresă. Dacă localhost.run schimbă adresa între timp, scriptul o preia singur. Codurile QR, inclusiv cele ale cererilor create înainte, folosesc imediat adresa nouă.
 
 Cererile de plată create astfel au coduri QR care merg de pe orice telefon: prietenul scanează codul cu camera și ajunge direct la pagina de acceptare sau refuz.
 

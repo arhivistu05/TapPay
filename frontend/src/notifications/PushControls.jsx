@@ -8,7 +8,7 @@ function unsupportedHint() {
     }
 
     if (!window.isSecureContext) {
-        return 'Phone and desktop notifications need a secure (https) address. Start TapPay with start-global.bat and open the trycloudflare.com link.';
+        return 'Phone and desktop notifications need a secure (https) address. Start TapPay with start-global.bat and open the public link it shows.';
     }
 
     return 'This browser does not support phone or desktop notifications.';

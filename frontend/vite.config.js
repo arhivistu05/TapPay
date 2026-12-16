@@ -12,9 +12,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
 
-    // Permite accesul prin tunelul Cloudflare (adrese *.trycloudflare.com),
-    // pornit cu start-global.bat din folderul principal al proiectului
-    allowedHosts: ['.trycloudflare.com'],
+    // Permite accesul prin tunelul pornit cu start-global.bat: Cloudflare
+    // (*.trycloudflare.com) sau rezerva localhost.run (*.lhr.life)
+    allowedHosts: ['.trycloudflare.com', '.lhr.life'],
 
     // Cererile catre backend trec prin serverul Vite, ca aplicatia sa aiba
     // o singura adresa (necesar pentru tunel si pentru acces de pe telefon)
