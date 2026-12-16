@@ -126,7 +126,7 @@ Dublu-clic pe `start-global.bat` din folderul principal (Windows). Scriptul:
 2. pornește un tunel Cloudflare gratuit, fără cont, și primește o adresă publică `https://....trycloudflare.com`;
 3. pornește backendul și frontendul; adresa publică, folosită în codurile QR și în linkurile de resetare din email, este scrisă în `tools/tappay-url.txt`, iar serverul o citește la fiecare cerere;
 4. afișează adresa și un cod QR, pe care îl scanezi cu telefonul ca să deschizi aplicația;
-5. verifică tunelul la fiecare 30 de secunde și, dacă a căzut, îl repornește și afișează noua adresă. Codurile QR, inclusiv cele ale cererilor create înainte, folosesc imediat adresa nouă.
+5. verifică tunelul la fiecare 30 de secunde și, dacă a căzut sau dacă Cloudflare nu a publicat adresa în DNS (se întâmplă uneori la tunelurile gratuite), cere un tunel nou și afișează noua adresă. Codurile QR, inclusiv cele ale cererilor create înainte, folosesc imediat adresa nouă.
 
 Cererile de plată create astfel au coduri QR care merg de pe orice telefon: prietenul scanează codul cu camera și ajunge direct la pagina de acceptare sau refuz.
 

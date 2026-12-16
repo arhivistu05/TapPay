@@ -23,6 +23,7 @@ $tunnelMetrics = '127.0.0.1:47321'
 $cloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 
 $env:Path = "$env:ProgramFiles\nodejs;$env:Path"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function Write-Step($text) {
     Write-Host ''
@@ -37,6 +38,21 @@ function Stop-NodeOnPort($port) {
             Write-Host "   Am oprit procesul node de pe portul $port (PID $($process.Id))"
         }
     }
+}
+
+function Stop-OldInstances {
+    # Alta fereastra start-global ramasa deschisa ar supraveghea un tunel vechi
+    # si ar suprascrie adresa; inchid si ferestrele vechi "TapPay backend/frontend"
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.ProcessId -ne $PID -and $_.CommandLine -and (
+                $_.CommandLine -like '*start-global.ps1*' -or
+                $_.CommandLine -like "*WindowTitle = 'TapPay backend'*" -or
+                $_.CommandLine -like "*WindowTitle = 'TapPay frontend'*")
+        } | ForEach-Object {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            Write-Host "   Am inchis o fereastra TapPay veche (PID $($_.ProcessId))"
+        }
 }
 
 function Stop-OldTunnels {
@@ -110,6 +126,44 @@ function Start-Tunnel {
     return @{ Process = $process; Url = $url }
 }
 
+# Exista adresa in DNS-ul public? Intreb direct serverul DNS Cloudflare (1.1.1.1),
+# ca sa nu depind de memoria DNS a calculatorului.
+# 0 = exista, 3 = nu exista (NXDOMAIN), -1 = nu am putut verifica
+function Get-DnsStatus($url) {
+    try {
+        $name = ([Uri]$url).Host
+        $answer = Invoke-RestMethod -Uri "https://cloudflare-dns.com/dns-query?name=$name&type=A" `
+            -Headers @{ accept = 'application/dns-json' } -UseBasicParsing -TimeoutSec 10
+        return [int]$answer.Status
+    } catch {
+        return -1
+    }
+}
+
+# Uneori Cloudflare creeaza tunelul, dar nu publica adresa in DNS: pe telefon
+# apare "site inexistent". In acest caz cer alt tunel (alta adresa).
+function Start-WorkingTunnel {
+    $maxAttempts = 5
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        $info = Start-Tunnel
+        Write-Host "   Adresa primita: $($info.Url) - astept sa apara in DNS..."
+        $status = -1
+        for ($i = 0; $i -lt 24; $i++) {
+            $status = Get-DnsStatus $info.Url
+            if ($status -ne 3) { break }
+            Start-Sleep -Seconds 5
+        }
+        if ($status -eq 0) { Write-Host '   Adresa este publica.'; return $info }
+        if ($status -eq -1) {
+            Write-Host '   Nu pot verifica DNS-ul public; continui cu aceasta adresa.' -ForegroundColor Yellow
+            return $info
+        }
+        Write-Host "   Cloudflare nu a publicat adresa in 2 minute (incercarea $attempt/$maxAttempts). Cer alta adresa..." -ForegroundColor Yellow
+        if (-not $info.Process.HasExited) { Stop-Process -Id $info.Process.Id -Force -ErrorAction SilentlyContinue }
+    }
+    throw 'Cloudflare nu a publicat nicio adresa dupa 5 incercari. Serviciul gratuit trycloudflare.com pare sa aiba probleme; incearca mai tarziu.'
+}
+
 function Show-Address($url) {
     Write-Host ''
     Write-Host '=============================================================' -ForegroundColor Green
@@ -140,7 +194,6 @@ try {
         $cloudflared = Join-Path $tools 'cloudflared.exe'
         if (-not (Test-Path $cloudflared)) {
             Write-Host "   Descarc cloudflared (programul oficial Cloudflare, ~55 MB) de pe GitHub..."
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             $ProgressPreference = 'SilentlyContinue'
             Invoke-WebRequest -Uri $cloudflaredUrl -OutFile $cloudflared -UseBasicParsing
         }
@@ -149,6 +202,7 @@ try {
 
     # 2. Opresc serverele si tunelurile pornite anterior
     Write-Step 'Opresc eventualele servere TapPay deja pornite'
+    Stop-OldInstances
     Stop-NodeOnPort 3000
     Stop-NodeOnPort 5173
     Stop-OldTunnels
@@ -163,7 +217,7 @@ try {
 
     # 4. Tunelul Cloudflare catre frontend (http://localhost:5173)
     Write-Step 'Pornesc tunelul Cloudflare'
-    $tunnelInfo = Start-Tunnel
+    $tunnelInfo = Start-WorkingTunnel
     $tunnel = $tunnelInfo.Process
     $publicUrl = $tunnelInfo.Url
     Write-Host "   Adresa publica: $publicUrl"
@@ -224,11 +278,14 @@ try {
         if ((Get-Date) -ge $nextCheck) {
             if ($tunnel.HasExited) {
                 $failures = 3
-            } elseif (Test-Tunnel) {
-                $failures = 0
-            } else {
+            } elseif (-not (Test-Tunnel)) {
                 $failures++
                 Write-Host "   [$(Get-Date -Format HH:mm:ss)] Tunelul nu este conectat ($failures/3)" -ForegroundColor Yellow
+            } elseif ((Get-DnsStatus $publicUrl) -eq 3) {
+                $failures++
+                Write-Host "   [$(Get-Date -Format HH:mm:ss)] Adresa publica nu mai exista in DNS ($failures/3)" -ForegroundColor Yellow
+            } else {
+                $failures = 0
             }
 
             if ($failures -ge 3) {
@@ -238,7 +295,7 @@ try {
                     Write-Step "[$(Get-Date -Format HH:mm:ss)] Tunelul a cazut, il repornesc"
                     if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
                     try {
-                        $tunnelInfo = Start-Tunnel
+                        $tunnelInfo = Start-WorkingTunnel
                         $tunnel = $tunnelInfo.Process
                         $publicUrl = $tunnelInfo.Url
                         Wait-Url $publicUrl 60 | Out-Null
